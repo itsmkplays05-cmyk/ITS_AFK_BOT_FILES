@@ -1,0 +1,94 @@
+<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Bot Manager</title>
+<style>
+:root{--g:#c6c6c6;--dk:#373737}
+*{box-sizing:border-box}
+body{margin:0;padding:10px 10px 80px;font:bold 14px 'Courier New',monospace;color:var(--dk);background:#6b4f33;
+background-image:linear-gradient(45deg,#0002 25%,transparent 25%,transparent 75%,#0002 75%),linear-gradient(45deg,#0002 25%,transparent 25%,transparent 75%,#0002 75%);background-size:32px 32px;background-position:0 0,16px 16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px}
+h1{margin:0;font-size:18px;color:#fff;text-shadow:2px 2px #3f3f3f}
+.panel,.card{background:var(--g);border:4px solid;border-color:#fff #555 #555 #fff;padding:10px;margin-bottom:12px}
+button{font:inherit;color:#fff;text-shadow:2px 2px #3f3f3f;background:#7f7f7f;border:3px solid;border-color:#ddd #333 #333 #ddd;padding:7px 9px;min-height:36px}
+button:active,button.on{background:#5f7f3f;border-color:#333 #ddd #ddd #333}
+button.g{background:#4a9a2a}button.r{background:#a03030}button.t{background:#8b8b8b;color:#222;text-shadow:none}button.t.a{background:#fff}
+input,select,textarea{width:100%;font:inherit;background:#000;color:#fff;border:3px solid;border-color:#555 #fff #fff #555;padding:8px}
+.h{display:flex;align-items:center;gap:8px}.nm{font-size:16px}.st{margin-left:auto;font-size:12px}
+.dot{width:12px;height:12px;background:#777;border:2px solid #222}.online .dot{background:#3f3}.connecting .dot,.reconnecting .dot{background:#fc3}
+.sub{font-size:12px;color:#555;margin:2px 0}.stats{margin:6px 0;font-size:13px;min-height:18px}.hp{color:#d22;letter-spacing:1px}.hg{color:#777}
+.row{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0}.tabs button{flex:1}
+.hot{display:grid;grid-template-columns:repeat(9,1fr);gap:3px}.hot button{padding:4px 0;min-height:32px}
+.log{background:#000;color:#cfc;height:170px;overflow:auto;padding:8px;font:12px monospace;white-space:pre-wrap;border:3px solid;border-color:#555 #fff #fff #555}
+.list{background:#8b8b8b;border:3px solid;border-color:#555 #fff #fff #555;max-height:200px;overflow:auto;padding:6px;font-size:13px}
+.it{display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid #6665}
+.it button{min-height:26px;padding:2px 8px}
+.chat{display:flex;gap:5px;margin-top:8px}.chat input{flex:1}
+#m{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:9}#m.s{display:flex}
+#f{background:var(--g);width:100%;max-height:92vh;overflow:auto;padding:12px;border-top:4px solid #fff}
+label{display:block;margin:9px 0 3px;font-size:12px}label.k{display:flex;gap:8px;align-items:center;font-size:14px}label.k input{width:22px;height:22px;flex:none}
+h3{margin:14px 0 2px;border-bottom:3px solid #555}
+</style></head><body>
+<header><h1>⛏ BOT MANAGER</h1><div><button id=cfgb>⚙ Discord</button> <button class=g id=add>+ New</button></div></header>
+<div id=list></div><div id=m><div id=f></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const api=(m,u,b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.json()).catch(e=>({error:String(e)}));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const N=[['join','Joined'],['leave','Left / kicked'],['net','Internet lost / back'],['rejoin','Auto-rejoin'],['health','Low health / death'],['food','Low food'],['attack','Under attack'],['mob','Hostile mob nearby'],['player','Players nearby / join / leave'],['move','Bot moved'],['chat','Chat mentions']];
+const F=[['name','Display name'],['host','Server address'],['port','Port','number'],['username','Bot username (unique!)'],['version','Minecraft version (blank = auto)'],
+['joinCommands','Join commands (one per line)','area'],['_h','Anti-AFK & chat'],['afk','Anti-AFK movement','check'],['afkSec','Anti-AFK every (sec)','number'],['autoMsg','Auto chat message'],['autoMsgSec','Auto message every (sec)','number'],
+['_h','Connection'],['autoReconnect','Auto reconnect','check'],['reconnectSec','Reconnect delay (sec)','number'],['autostart','Start when server launches','check'],
+['_h','Discord'],['webhook','Webhook URL (blank = use global)']];
+const DEF={name:'Bot',host:'127.0.0.1',port:25565,username:'AFKBot1',version:'',joinCommands:'/register pass123 pass123\n/login pass123',afk:true,afkSec:15,autoMsg:'',autoMsgSec:300,autoReconnect:true,reconnectSec:10,autostart:true,webhook:''};
+const cards={};
+new EventSource('/api/events').onmessage=e=>render(JSON.parse(e.data));
+const post=(id,p,b)=>api('POST',`/api/bots/${id}/${p}`,b);
+function mk(c){const d=document.createElement('div');d.className='card';d.tab='c';
+ d.innerHTML=`<div class=h><span class=dot></span><span class=nm></span><span class=st></span></div><div class=sub></div><div class=stats></div>
+<div class=row><button class=g data-a=start>▶ Start</button><button class=r data-a=stop>■ Stop</button><button data-a=restart>⟳</button><button data-a=edit>✎</button><button data-a=dup>⧉</button><button class=r data-a=del>🗑</button></div>
+<div class="row tabs"><button class="t a" data-t=c>Control</button><button class=t data-t=i>Items</button><button class=t data-t=n>Nearby</button><button class=t data-t=l>Log</button></div>
+<div class=pc><div class=row>${['forward','back','left','right','jump','sprint','sneak'].map(k=>`<button data-k=${k}>${k}</button>`).join('')}</div>
+<div class=row><button data-a=tl>⟲ Turn</button><button data-a=tr>Turn ⟳</button><button data-a=look>👀 Look at player</button><button data-a=attack>⚔ Attack</button><button data-a=use>✋ Use item</button><button data-a=respawn>☠ Respawn</button><button class=r data-a=clear>Release all</button></div>
+<div class=hot>${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-s=${n-1}>${n}</button>`).join('')}</div></div>
+<div class=pi style=display:none><div class=list></div></div><div class=pn style=display:none><div class=list></div></div><div class=pl style=display:none><div class=log></div></div>
+<div class=chat><input placeholder="Chat or /command"><button class=g data-a=send>Send</button></div>`;
+ d.onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=c.id,a=b.dataset.a,k=b.dataset.k;
+  if(b.dataset.t){d.tab=b.dataset.t;d.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('a',x===b));
+   [['c','.pc'],['i','.pi'],['n','.pn'],['l','.pl']].forEach(([t,s])=>d.querySelector(s).style.display=d.tab===t?'':'none');render.last&&render(render.last);return}
+  if(b.dataset.s!=null)return post(id,'control',{do:'slot',value:b.dataset.s});
+  if(b.dataset.drop)return post(id,'control',{do:'drop',value:b.dataset.drop});
+  if(k){const on=!b.classList.contains('on');b.classList.toggle('on',on);return post(id,'control',{key:k,value:on})}
+  if(a==='start'||a==='stop'||a==='restart')post(id,a);
+  else if(a==='edit')form(d._c);else if(a==='dup')form({...d._c,id:null,name:d._c.name+' 2',username:d._c.username+'2'},true);
+  else if(a==='del'){if(confirm('Delete this bot?'))api('DELETE','/api/bots/'+id)}
+  else if(a==='tl')post(id,'control',{key:'turn',value:.8});else if(a==='tr')post(id,'control',{key:'turn',value:-.8});
+  else if(['look','attack','use','respawn'].includes(a))post(id,'control',{do:a==='look'?'lookat':a});
+  else if(a==='clear'){d.querySelectorAll('[data-k]').forEach(x=>x.classList.remove('on'));post(id,'control',{clear:1})}
+  else if(a==='send'){const i=d.querySelector('.chat input');if(i.value){post(id,'chat',{text:i.value});i.value=''}}};
+ d.querySelector('.chat input').onkeydown=e=>{if(e.key==='Enter')d.querySelector('[data-a=send]').click()};
+ $('#list').appendChild(d);return d}
+function render(data){render.last=data;const ids=data.map(c=>c.id);
+ Object.keys(cards).forEach(i=>{if(!ids.includes(i)){cards[i].remove();delete cards[i]}});
+ data.forEach(c=>{const d=cards[c.id]||(cards[c.id]=mk(c));d._c=c;d.className='card '+c.status;const q=s=>d.querySelector(s);
+  q('.nm').textContent=c.name;q('.st').textContent=c.status.toUpperCase();q('.sub').textContent=`${c.username} @ ${c.host}:${c.port}`;
+  const on=c.status==='online',h=Math.ceil((c.health||0)/2);
+  q('.stats').innerHTML=on?`<span class=hp>${'♥'.repeat(h)}</span><span class=hg>${'♥'.repeat(10-h)}</span> 🍗${c.food??'-'} 👥${c.players}<br>📍 ${c.pos||'-'}`:'';
+  d.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',+x.dataset.s===c.slot));
+  const set=(s,h)=>{const e=q(s);if(e._h!==h){e._h=h;e.innerHTML=h}};
+  if(d.tab==='i')set('.pi .list',c.inv.length?c.inv.map(i=>`<div class=it><span>${esc(i.n)} ×${i.c}</span><button class=r data-drop=${i.s}>drop</button></div>`).join(''):'Empty / offline');
+  if(d.tab==='n')set('.pn .list',c.nearby.length?c.nearby.map(p=>`<div class=it><span>${p.t==='player'?'👤':'🧟'} ${esc(p.n)}</span><span>${p.d}m · ${p.p}</span></div>`).join(''):'Nobody nearby');
+  if(d.tab==='l'){const l=q('.log'),n=l.scrollTop+l.clientHeight>=l.scrollHeight-30,t=c.logs.join('\n');if(l._t!==t){l._t=t;l.textContent=t;if(n)l.scrollTop=l.scrollHeight}}})}
+function form(c,dup){const n=!c||dup,v=c||DEF,nt=v.notify||{};
+ $('#f').innerHTML=`<b>${n?'NEW BOT':'EDIT BOT'}</b>`+F.map(([k,t,y])=>k==='_h'?`<h3>${t}</h3>`:y==='check'?`<label class=k><input type=checkbox name=${k} ${v[k]?'checked':''}>${t}</label>`:
+ `<label>${t}</label>`+(y==='area'?`<textarea name=${k} rows=3>${esc(v[k]||'')}</textarea>`:`<input name=${k} type=${y||'text'} value="${esc(v[k]??'')}">`)).join('')+
+ `<h3>Discord alerts</h3>`+N.map(([k,t])=>`<label class=k><input type=checkbox name=n_${k} ${nt[k]===false?'':'checked'}>${t}</label>`).join('')+
+ `<div class=row><button class=g id=ok>Save</button><button id=no>Cancel</button></div>${n?'':'<small>Restart the bot to apply changes.</small>'}`;
+ $('#m').classList.add('s');$('#no').onclick=()=>$('#m').classList.remove('s');
+ $('#ok').onclick=async()=>{const o={notify:{}};$('#f').querySelectorAll('[name]').forEach(e=>{const k=e.name,x=e.type==='checkbox'?e.checked:e.type==='number'?+e.value:e.value;if(k.startsWith('n_'))o.notify[k.slice(2)]=x;else o[k]=x});
+  const r=await api(n?'POST':'PUT',n?'/api/bots':'/api/bots/'+c.id,o);if(r.error)return alert(r.error);$('#m').classList.remove('s')}}
+async function glob(){const s=await api('GET','/api/settings');
+ $('#f').innerHTML=`<b>GLOBAL DISCORD WEBHOOK</b><label>Webhook URL (used by all bots unless a bot has its own)</label><input id=wh value="${esc(s.webhook||'')}">
+ <div class=row><button class=g id=ok>Save</button><button id=ts>Send test</button><button id=no>Close</button></div>`;
+ $('#m').classList.add('s');$('#no').onclick=()=>$('#m').classList.remove('s');
+ $('#ok').onclick=async()=>{await api('PUT','/api/settings',{webhook:$('#wh').value});$('#m').classList.remove('s')};
+ $('#ts').onclick=async()=>{const r=await api('POST','/api/test',{webhook:$('#wh').value});alert(r.error||'Test sent')}}
+$('#add').onclick=()=>form(null);$('#cfgb').onclick=glob;
+</script></body></html>
