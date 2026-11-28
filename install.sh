@@ -5,7 +5,7 @@ BOOT="$HOME/.termux/boot/bots.sh"; LOG="$HOME/bots.log"
 running(){ pgrep -f "node .*server.js" >/dev/null 2>&1; }
 pause(){ echo; read -rp "Press Enter to continue..." _; }
 do_install(){
-  echo "[1/4] Packages..."; pkg update -y >/dev/null 2>&1; pkg install -y git nodejs-lts procps
+  echo "[1/4] Packages..."; pkg update -y -o Dpkg::Options::=--force-confnew || true; pkg install -y -o Dpkg::Options::=--force-confnew git nodejs-lts procps
   echo "[2/4] Dependencies..."; npm install --no-audit --no-fund
   echo "[3/4] Boot auto-start..."; boot_on
   echo "[4/4] Starting..."; do_start
