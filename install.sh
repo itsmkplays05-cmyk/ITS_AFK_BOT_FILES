@@ -5,7 +5,7 @@ BOOT="$HOME/.termux/boot/bots.sh"; LOG="$HOME/bots.log"
 running(){ pgrep -f "node .*server.js" >/dev/null 2>&1; }
 pause(){ echo; read -rp "Press Enter to continue..." _; }
 do_install(){
-  echo "[1/4] Packages..."; pkg update -y -o Dpkg::Options::=--force-confnew || true; pkg install -y -o Dpkg::Options::=--force-confnew git nodejs-lts procps
+  echo "[1/4] Packages..."; pkg update -y -o Dpkg::Options::=--force-confnew || true; pkg upgrade -y -o Dpkg::Options::=--force-confnew || true; pkg install -y -o Dpkg::Options::=--force-confnew git nodejs-lts procps
   echo "[2/4] Dependencies..."; npm install --no-audit --no-fund
   echo "[3/4] Boot auto-start..."; boot_on
   echo "[4/4] Starting..."; do_start
@@ -27,7 +27,7 @@ do_status(){
 do_logs(){ [ -f "$LOG" ] && tail -n 40 "$LOG" || echo "No log yet."; }
 do_boot(){ if [ -f "$BOOT" ]; then rm -f "$BOOT"; echo "Boot auto-start: OFF"; else boot_on; echo "Boot auto-start: ON"; fi; }
 do_clean(){ : > "$LOG"; npm cache clean --force >/dev/null 2>&1; pkg clean >/dev/null 2>&1; echo "Logs and cache cleaned."; }
-do_fix(){ do_stop; rm -rf node_modules; npm install --no-audit --no-fund; echo "Dependencies reinstalled."; }
+do_fix(){ do_stop; pkg update -y || true; pkg upgrade -y -o Dpkg::Options::=--force-confnew || true; pkg install -y nodejs-lts libc++; rm -rf node_modules; npm install --no-audit --no-fund; echo "Dependencies reinstalled."; }
 while true; do
   clear; echo "=========== BOT MANAGER ==========="
   running && echo "Status: RUNNING" || echo "Status: STOPPED"
