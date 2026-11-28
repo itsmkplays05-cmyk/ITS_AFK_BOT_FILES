@@ -102,6 +102,7 @@ http.createServer(async(q,s)=>{
   Q.push({url,tries:35,body:{username:'Bot Manager',embeds:[{title:'Test',description:'✅ Discord notifications work!',color:0x43b581}]}});pump();return json({ok:1})}
  const m=u.match(/^\/api\/bots(?:\/([^/]+))?(?:\/(\w+))?$/);if(!m)return json({error:'not found'},404);
  const [,id,act]=m,b=q.method==='GET'?{}:await body(q);
+ if(!id&&q.method==='GET')return json(cfgs.map(view));
  if(!id&&q.method==='POST'){if(cfgs.length>=MAX)return json({error:'Limit: max '+MAX+' bots'},400);
   const c={id:Date.now().toString(36),...b};cfgs.push(c);save();if(c.autostart)start(c.id);return json(c)}
  const c=cfg(id);if(!c)return json({error:'no bot'},404);
