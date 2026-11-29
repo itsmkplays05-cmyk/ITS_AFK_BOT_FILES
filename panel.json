@@ -1,0 +1,10 @@
+// Panel-wide settings. Environment: PANEL_PASSWORD overrides "password"; PORT sets the web port.
+{
+  "title": "Its Bot Panel",     // name shown in the sidebar and browser tab
+  "password": "",               // "" = no login screen. Set text to require a password
+  "passwordSalt": "",           // optional secret text that makes the auto-generated bot passwords unique to you
+  "ramLimitMB": 0,              // 100% of the RAM bar. 0 = detect automatically (container limit or machine RAM)
+  "previewRadius": 20,          // preview size: 20 = 41x41 blocks around the bot (max 32)
+  "previewRefreshMs": 1500,     // how often the preview updates (lower = smoother but more CPU)
+  "maxLogLines": 500            // console history kept per bot
+}

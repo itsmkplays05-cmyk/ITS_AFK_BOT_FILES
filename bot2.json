@@ -1,33 +1,114 @@
+// ======================================================================
+//  bot2.json  -  settings for this bot.   (Made by Mayank Keer)
+//  Lines starting with // are comments, you can edit or delete them.
+//  After editing: press "Reload configs" in the panel (auto-reloads every
+//  5 seconds), then Restart the bot. true / false must be lowercase.
+// ======================================================================
 {
-  "name": "Bot 2",
-  "enabled": true,
-  "autostart": true,
+  // ---------- 1. BASIC ----------
+  "name": "Bot 2",            // name shown in the panel
+  "enabled": true,              // false = this bot is ignored completely
+  "autostart": true,            // start automatically when the panel starts
+  "startDelaySeconds": 0,       // extra wait before this bot auto-starts (bots already start 3 s apart)
 
-  "host": "",
-  "port": 25565,
-  "username": "AFKBot2",
-  "version": "",
+  // ---------- 2. SERVER CONNECTION (fill host + username at minimum) ----------
+  // TIP for Railway / Docker / any host: instead of editing this file you can set variables:
+  //   BOT2_HOST  BOT2_PORT  BOT2_USERNAME  BOT2_VERSION  BOT2_AUTH  BOT2_PASSWORD  BOT2_WEBHOOK
+  //   (or MC_HOST / MC_PORT / MC_VERSION / DISCORD_WEBHOOK for all bots)
+  "host": "",                   // server IP / domain. "play.example.com" or "play.example.com:25566"
+  "port": 25565,                // ignored if you wrote the port inside "host"
+  "username": "AFKBot2",       // bot's in-game name
+  "version": "",                // "" = auto detect. Or text like "1.20.4" / "1.21.1" (keep the quotes!)
+  "auth": "offline",            // "offline" = cracked/offline server (default)   "microsoft" = real premium account
+                                // (microsoft: a login link + code appears in the Console on first start)
+  "viewDistance": "tiny",       // "tiny" (least RAM) | "short" | "normal" | "far"
+  "connectTimeoutSeconds": 45,  // give up and retry if the server does not answer in this time
+  "hideErrors": true,           // hide harmless protocol warnings in the console
+  "autoRespawn": true,          // respawn automatically after dying
 
-  "joinCommands": [],
+  // ---------- 3. AFTER JOINING ----------
+  "joinCommands": [],           // sent in order after join, e.g. ["/login mypass", "/server survival"]
+  "joinCommandDelayMs": 1500,   // wait between each join command (1000 = 1 second)
 
-  "afk": {
+  // Auto /register and /login (AuthMe, nLogin, etc). It only reacts when the server asks.
+  "authMe": {
     "enabled": true,
-    "minSeconds": 10,
-    "maxSeconds": 30,
-    "forward": true,
-    "jump": true,
-    "forwardMs": 150,
-    "returnBack": true
+    "password": "",             // "" = a safe password is made automatically and stays the same after every
+                                //      redeploy. Or choose your own, e.g. "BotPass123"
+    "email": "",                // only used if the server asks for an email when registering
+    "autoRegister": true,       // answer "please /register" prompts
+    "autoLogin": true,          // answer "please /login" prompts
+    "maxLoginTries": 3          // stop after this many wrong /login attempts
   },
 
-  "autoMessage": { "enabled": false, "text": "", "everySeconds": 300 },
-  "reconnect": { "enabled": true, "delaySeconds": 10 },
+  // ---------- 4. RANDOM ROAMING (ON by default) ----------
+  // The bot walks around randomly and never leaves the circle below.
+  "roam": {
+    "enabled": true,
+    "radius": 100,              // max distance in blocks from the centre
+    "centerX": null,            // null = centre is where the bot spawned. Or put a number
+    "centerZ": null,            //   (set both to fix the centre on a coordinate)
+    "stepMin": 8,               // each walk is between stepMin and stepMax blocks long
+    "stepMax": 24,
+    "pauseMinSeconds": 3,       // rest between walks (random between min and max)
+    "pauseMaxSeconds": 12,
+    "sprint": false,            // true = run instead of walk
+    "parkour": false,           // true = allow long jumps over gaps (riskier)
+    "avoidWater": true,         // true = stay out of water and lava
+    "maxDropDown": 3,           // longest fall in blocks the bot may take on purpose
+    "thinkTimeoutMs": 5000,     // max time to plan one path (raise on slow hosts)
+    "canDig": false,            // true = bot may break blocks that are in the way
+    "canPlace": false,          // true = bot may place blocks (bridges / towers)
+    "giveUpSeconds": 25         // if a walk takes longer than this, pick a new spot
+  },
 
+  // ---------- 5. ANTI-AFK (small hops / steps, paused while roaming) ----------
+  "afk": {
+    "enabled": true,
+    "minSeconds": 10,           // random delay between actions
+    "maxSeconds": 30,
+    "forward": true,            // tiny step forward/back
+    "jump": true,               // small hop
+    "forwardMs": 150,           // length of the step in milliseconds
+    "returnBack": true,         // alternate forward and back so the bot stays in place
+    "lookAround": false,        // also turn the head randomly
+    "swing": false              // also swing the arm now and then
+  },
+
+  // ---------- 6. CHAT ----------
+  "chat": {
+    "showInConsole": true,      // false = hide server chat in the Console
+    "keywords": []              // extra words that send a Discord alert when someone says them, e.g. ["afk", "bot"]
+  },
+
+  // ---------- 6b. AUTO CHAT MESSAGE ----------
+  "autoMessage": {
+    "enabled": false,
+    "text": "",                 // one message ...
+    "messages": [],             // ... and/or a list, e.g. ["hello", "/spawn"]
+    "random": false,            // false = in order, true = random pick
+    "everySeconds": 300
+  },
+
+  // ---------- 7. AUTO REJOIN ----------
+  "reconnect": {
+    "enabled": true,
+    "delaySeconds": 10          // base wait before rejoining (grows a little if it keeps failing)
+  },
+
+  // ---------- 8. DISCORD ALERTS ----------
   "discord": {
-    "webhook": "",
-    "events": {
+    "webhook": "",              // paste your Discord webhook URL (empty = no alerts)
+    "username": "Its Bot Panel",// sender name shown in Discord
+    "avatarUrl": "",            // sender picture URL (optional)
+    "mentionUserId": "",        // your Discord user ID: pings you on attack / low health / low food
+    "playerRadius": 32,         // alert when a player comes closer than this (blocks)
+    "mobRadius": 10,            // alert when a hostile mob comes closer than this
+    "moveThreshold": 15,        // alert when the bot got moved more than this (blocks)
+    "events": {                 // turn single alerts on/off
       "join": true, "leave": true, "net": true, "rejoin": true, "health": true, "food": true,
-      "attack": true, "mob": true, "player": true, "move": true, "chat": true
+      "attack": true, "mob": true, "player": true, "move": true, "chat": true,
+      "problem": true           // plain-English problem + fix reports from the Problems tab
     }
   }
 }
