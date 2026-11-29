@@ -36,10 +36,10 @@ say "[3/5] Fetching panel files from GitHub ($REPO)"
 mkdir -p "$APP" "$DATA"
 SRC=""; [ -f "${BASH_SOURCE[0]:-}" ] && SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -n "$SRC" ] && [ "$SRC" != "$APP" ] && [ -f "$SRC/server.js" ] && [ -f "$SRC/index.html" ] && [ -z "$FORCE_GITHUB" ]; then
-  cp -f "$SRC"/server.js "$SRC"/index.html "$SRC"/package.json "$APP"/; cp -f "$SRC"/bot*.json "$SRC"/panel.json "$APP"/ 2>/dev/null || true
+  cp -f "$SRC"/server.js "$SRC"/logger.js "$SRC"/index.html "$SRC"/package.json "$APP"/; cp -f "$SRC"/bot*.json "$SRC"/panel.json "$APP"/ 2>/dev/null || true
 else
   T=$(mktemp -d); curl -fsSL --retry 3 "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$T" --strip-components=1
-  cp -f "$T"/server.js "$T"/index.html "$T"/package.json "$APP"/; cp -f "$T"/bot*.json "$T"/panel.json "$APP"/ 2>/dev/null || true; rm -rf "$T"
+  cp -f "$T"/server.js "$T"/logger.js "$T"/index.html "$T"/package.json "$APP"/; cp -f "$T"/bot*.json "$T"/panel.json "$APP"/ 2>/dev/null || true; rm -rf "$T"
 fi
 printf 'REPO=%s\nBRANCH=%s\n' "$REPO" "$BRANCH" > "$DATA/install.env"
 

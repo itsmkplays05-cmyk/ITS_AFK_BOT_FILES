@@ -11,10 +11,10 @@ const verCmp=(a,b)=>{const x=String(a).split('.').map(n=>parseInt(n)||0),y=Strin
   DEPFIX='mineflayer '+mv+' was too old for new Minecraft versions and was upgraded automatically.'}catch(e){DEPFIX='ERR:Could not upgrade mineflayer '+mv+' ('+String(e.message).slice(0,120)+')'}}
  for(const m of['mineflayer','mineflayer-pathfinder']){try{require.resolve(m)}catch{
  try{console.log('Missing dependency "'+m+'" - installing automatically...');require('child_process').execSync('npm install --omit=dev --no-audit --no-fund --no-progress',{cwd:__dirname,stdio:'inherit',timeout:300000});DEPFIX='Dependency "'+m+'" was missing and was installed automatically.'}catch(e){DEPFIX='ERR:Could not install "'+m+'" automatically ('+String(e.message).slice(0,120)+')'}break}}})();
-const mineflayer=require('mineflayer'),os=require('os'),dnsP=require('dns').promises;
+const mineflayer=require('mineflayer'),os=require('os'),dnsP=require('dns').promises,{BotLogger}=require('./logger');
 process.on('uncaughtException',e=>console.log('uncaught:',e.message));
 process.on('unhandledRejection',e=>console.log('unhandled:',e&&e.message));
-const PORT=process.env.PORT||3000,CDIR=process.env.CONFIG_DIR||__dirname,T0=Date.now(),DDIR=process.env.DATA_DIR||CDIR;
+const PORT=process.env.PORT||3000,CDIR=process.env.CONFIG_DIR||__dirname,T0=Date.now(),DDIR=process.env.DATA_DIR||CDIR,DLOG=path.join(DDIR,'logs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let pathfinderLib=null;try{pathfinderLib=require('mineflayer-pathfinder')}catch{console.log('mineflayer-pathfinder not installed - random roaming disabled (run npm install)')}
 // ---------- JSON with comments (// and /* */ and trailing commas are allowed in config files) ----------
@@ -27,7 +27,7 @@ function parseJSONC(t){let o='',i=0,q=false;
   o+=c;i++}
  return JSON.parse(o.replace(/,(\s*[}\]])/g,'$1'))}
 // ---------- panel.json (panel-wide settings) ----------
-const PDEF={title:'Its Bot Panel',password:'',passwordSalt:'',ramLimitMB:0,previewRadius:16,previewRefreshMs:1500,maxLogLines:500};
+const PDEF={title:'Its Bot Panel',password:'',passwordSalt:'',ramLimitMB:0,radarRange:32,maxLogLines:500};
 const isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const merge=(a,b)=>{const o={...a};for(const k in b)o[k]=isO(b[k])&&isO(a[k])?merge(a[k],b[k]):b[k];return o};
 let PCFG=PDEF;function loadPanel(){try{PCFG=merge(PDEF,parseJSONC(fs.readFileSync(path.join(CDIR,'panel.json'),'utf8')))}catch{PCFG=PDEF}}
@@ -36,26 +36,30 @@ loadPanel();const PASS=process.env.PANEL_PASSWORD||String(PCFG.password||'');
 const DEFAULTS={name:'',enabled:true,autostart:true,host:'',port:25565,username:'',version:'',
  auth:'offline',viewDistance:'tiny',connectTimeoutSeconds:45,keepAliveTimeoutSeconds:90,hideErrors:false,autoRespawn:true,startDelaySeconds:0,
  versionAuto:{enabled:true,pingTimeoutMs:6000,tryAllVersions:true,minVersion:'1.8',maxVersion:'',preferred:[]},
- microsoft:{flow:'',authTitle:'',switchFromOffline:false},
- chat:{showInConsole:true,saveToFile:false,keywords:[],respond:{enabled:false,replies:['Hi {player}!','I am an AFK bot.'],cooldownSeconds:20,delayMs:1500}},
- goto:{enabled:false,x:0,y:64,z:0,tolerance:1,timeoutSeconds:60,setRoamCenter:true},
+ chat:{showInConsole:true,keywords:[]},
  autoEat:{enabled:true,startAt:14,preferred:[],avoid:['rotten_flesh','spider_eye','pufferfish','poisonous_potato']},
  combat:{enabled:false,attackMobs:true,attackPlayers:false,ignorePlayers:[],range:4,cooldownMs:600,equipWeapon:true},
- avoidMobs:{enabled:false,distance:6},
- sleep:{enabled:false,searchRadius:24},
 
  joinCommands:[],joinCommandDelayMs:1500,
  authMe:{enabled:true,password:'',email:'',autoRegister:true,autoLogin:true,maxLoginTries:3},
  afk:{enabled:true,minSeconds:10,maxSeconds:30,forward:true,jump:true,forwardMs:150,returnBack:true,lookAround:false,lookIntervalSeconds:5,swing:false,sneak:false},
- roam:{enabled:true,mode:'random',circleRadius:4,circleStepDeg:45,circleDelayMs:1500,radius:100,stepMin:8,stepMax:24,pauseMinSeconds:3,pauseMaxSeconds:12,sprint:false,canDig:false,canPlace:false,parkour:false,avoidWater:true,maxDropDown:3,thinkTimeoutMs:5000,centerX:null,centerZ:null,giveUpSeconds:25},
+ roam:{enabled:true,radius:100,stepMin:8,stepMax:24,pauseMinSeconds:3,pauseMaxSeconds:12,sprint:false,canDig:false,canPlace:false,parkour:false,avoidWater:true,maxDropDown:3,thinkTimeoutMs:5000,centerX:null,centerZ:null,giveUpSeconds:25},
  autoMessage:{enabled:false,text:'',messages:[],random:false,everySeconds:300},
  reconnect:{enabled:true,delaySeconds:10},
  discord:{webhook:'',username:'Its Bot Panel',avatarUrl:'',mentionUserId:'',playerRadius:32,mobRadius:10,moveThreshold:15,events:{}}};
-let cfgs=[];const rt={},clients=new Set();
+let cfgs=[];const rt={};
 function loadAll(){loadPanel();let files=[];
  try{files=fs.readdirSync(CDIR).filter(f=>/^bot[\w-]*\.json$/i.test(f)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).slice(0,10)}catch{}
  cfgs=files.map(f=>{const id=f.replace(/\.json$/i,'');let c,err='';
-  try{c=merge(DEFAULTS,parseJSONC(fs.readFileSync(path.join(CDIR,f),'utf8')))}catch(e){c=merge(DEFAULTS,{});err='Invalid JSON in '+f+' ('+e.message+')'}
+  try{const raw=parseJSONC(fs.readFileSync(path.join(CDIR,f),'utf8')),fl={};
+   // simple config: on/off switches (roam, afk, autoEat, fight) and short keys are mapped onto the internal settings
+   for(const k of['roam','afk','autoEat','fight','rejoin'])if(typeof raw[k]==='boolean'){fl[k]=raw[k];delete raw[k]}
+   c=merge(DEFAULTS,raw);
+   if('roam'in fl)c.roam.enabled=fl.roam;if('afk'in fl)c.afk.enabled=fl.afk;if('autoEat'in fl)c.autoEat.enabled=fl.autoEat;if('fight'in fl)c.combat.enabled=fl.fight;if('rejoin'in fl)c.reconnect.enabled=fl.rejoin;
+   if(raw.radius!=null)c.roam.radius=+raw.radius||100;if(raw.centerX!=null)c.roam.centerX=raw.centerX;if(raw.centerZ!=null)c.roam.centerZ=raw.centerZ;
+   if(raw.password!=null)c.authMe.password=String(raw.password);if(raw.rejoinSeconds!=null)c.reconnect.delaySeconds=+raw.rejoinSeconds||10;
+   if(raw.webhook!=null)c.discord.webhook=String(raw.webhook);if(raw.message!=null){c.autoMessage.text=String(raw.message);c.autoMessage.enabled=!!raw.message}
+   if(raw.messageEverySeconds!=null)c.autoMessage.everySeconds=+raw.messageEverySeconds||300;if(raw.jumpEverySeconds!=null){c.afk.minSeconds=+raw.jumpEverySeconds||10;c.afk.maxSeconds=c.afk.minSeconds+10}}catch(e){c=merge(DEFAULTS,{});err='Invalid JSON in '+f+' ('+e.message+')'}
   if(!err){if(!String(c.host||'').trim())err='Set "host" in '+f;else if(!String(c.username||'').trim())err='Set "username" in '+f}
   // Environment variables override files: BOT1_HOST, BOT1_PORT, BOT1_USERNAME, BOT1_VERSION, BOT1_AUTH, BOT1_PASSWORD, BOT1_WEBHOOK
   // (or global MC_HOST, MC_PORT, MC_VERSION, MC_AUTH, DISCORD_WEBHOOK for every bot)
@@ -67,9 +71,12 @@ function loadAll(){loadPanel();let files=[];
   // allow "host": "play.server.net:25566" and strip protocol/spaces
   let h=String(c.host||'').trim().replace(/^[a-z]+:\/\//i,'').replace(/\/+$/,'');const m=/^([^:\s]+):(\d{1,5})$/.exec(h);if(m){h=m[1];if(!c.port||c.port===25565)c.port=+m[2]}c.host=h;return c})}
 loadAll();setInterval(loadAll,5000);
-const R=id=>rt[id]||(rt[id]={bot:null,status:'stopped',logs:[],timers:[],want:false,cd:{},fails:0,reconnects:0});
+const R=id=>rt[id]||(rt[id]={bot:null,status:'stopped',lg:null,timers:[],want:false,cd:{},fails:0,reconnects:0});
 const cfg=id=>cfgs.find(c=>c.id===id);
-function log(id,m){const r=R(id);r.logs.push(new Date().toLocaleTimeString()+'  '+m);if(r.logs.length>Math.max(50,+PCFG.maxLogLines||500))r.logs.shift()}
+// console: one logger per bot (levels, kept in RAM + logs/<bot>-console.log). The panel reads it every second.
+function LG(id){const r=R(id);if(!r.lg){try{fs.mkdirSync(DLOG,{recursive:true})}catch{}r.lg=new BotLogger(path.join(DLOG,id+'-console.log'),{memoryLines:Math.max(50,+PCFG.maxLogLines||500)})}return r.lg}
+const lvl=m=>/\[(discord|auth|diagnosis)\]/i.test(m)?'sys':/error|kicked|disconnect|died|uncaught|unhandled|fail|invalid|timeout|set "/i.test(m)?'err':/logged in|joined|rejoined|roam on|walking|sleeping/i.test(m)?'ok':/stopped|warn|reconnecting|retrying|disabled|microsoft/i.test(m)?'warn':'info';
+function log(id,m,l){LG(id).log(l||lvl(String(m)),m)}
 const HOSTILE=new Set('zombie,skeleton,creeper,spider,cave_spider,enderman,witch,pillager,vindicator,evoker,ravager,husk,drowned,stray,phantom,blaze,ghast,wither_skeleton,slime,silverfish,guardian,hoglin,piglin_brute,warden,zombie_villager,magma_cube,vex,wither'.split(','));
 const fp=p=>[p.x,p.y,p.z].map(n=>Math.round(n)).join(', ');
 function near(bot,f,max){let b=null,bd=max;for(const e of Object.values(bot.entities)){if(e===bot.entity||!f(e))continue;const d=e.position.distanceTo(bot.entity.position);if(d<bd){bd=d;b=e}}return b&&{e:b,d:bd}}
@@ -94,7 +101,6 @@ const probe=()=>new Promise(res=>{const s=net.connect({host:'1.1.1.1',port:53,ti
 setInterval(async()=>{const o=await probe();if(o===netUp)return;netUp=o;
  cfgs.forEach(c=>{if(R(c.id).want)notify(c.id,'net',o?'🌐 Internet is back':'📵 Internet connection lost',o?0x43b581:0xf04747)})},10000);
 // ---------- diagnosis engine: explains problems in plain English, fixes what it can ----------
-const DLOG=path.join(DDIR,'logs');
 function diag(id,key,sev,title,detail,fix,auto){const r=R(id),now=Date.now();r.dg=r.dg||{};if(r.dg[key]&&now-r.dg[key]<60000)return;r.dg[key]=now;
  const e={t:now,time:new Date(now).toLocaleTimeString(),sev,title,detail,fix:fix||'',auto:!!auto};(r.diag=r.diag||[]).push(e);if(r.diag.length>100)r.diag.shift();
  if(id!=='_panel')log(id,'[diagnosis] '+title+(auto?' (auto-fixed)':''));else console.log('[panel] '+title+' - '+detail);
@@ -127,8 +133,7 @@ function classify(id,text,where){const t=String(text||'');if(!t)return null;cons
  for(const[re,sev,title,detail,fix,auto]of RULES){if(!re.test(t))continue;let ok=!!auto,d2=detail,f2=fix;
   if(auto==='version'){if(r.since){ok=false}else if(nextVersion(id)){ok=true}else{ok=false;f2='Every compatible version was tried. The server is probably newer than the installed mineflayer (it supports up to '+(supportedVers()[0]||'?')+'). Redeploy to install the newest mineflayer, or ask the server owner to enable ViaVersion.'}}
   else if(auto==='slow'){r.fails=(r.fails||0)+2;ok=true}
-  if(title==='Server is premium (online-mode)'&&c&&String(c.auth).toLowerCase()==='offline'&&c.microsoft&&c.microsoft.switchFromOffline&&!r.msSwitched){r.msSwitched=true;r.authOverride='microsoft';ok=true;f2='Auto-fix: switching this bot to Microsoft login (a sign-in link + code appears in the Console).'}
-  diag(id,title,sev,title,d2+(where?' ('+where+')':''),f2,ok);return title}
+    diag(id,title,sev,title,d2+(where?' ('+where+')':''),f2,ok);return title}
  return null}
 // preflight: checks DNS + TCP before/while connecting so the log says exactly what is wrong
 async function preflight(id,host,port){const bad=(k,t,d,f)=>diag(id,k,'error',t,d,f,false);
@@ -155,38 +160,24 @@ function refreshDisk(){if(Date.now()-DISK.t<60000)return DISK;DISK.t=Date.now();
  return DISK}
 // the panel runs all bots in ONE node process, so each running bot gets an equal share of the process memory
 function ramFor(id){const run=cfgs.filter(c=>R(c.id).bot).length,rss=process.memoryUsage().rss/MB;return R(id).bot?+(rss/Math.max(1,run)).toFixed(0):0}
-// ---------- live preview: top-down shaded map of the blocks around the bot ----------
-const BC=[[/water|kelp|seagrass|bubble/,[52,92,205]],[/lava|magma/,[235,110,20]],[/grass_block|^grass$|short_grass|tall_grass|fern|moss/,[93,150,58]],[/leaves|vine|azalea/,[40,105,38]],
-[/sand|sandstone/,[218,205,152]],[/gravel/,[135,130,128]],[/snow|ice|powder/,[240,246,250]],[/dirt|podzol|mud|farmland|rooted|coarse|path/,[122,87,56]],
-[/log|wood|stem|planks|fence|door|stairs|slab|bamboo/,[142,108,64]],[/deepslate|blackstone|basalt/,[58,58,64]],[/netherrack|nether|crimson|warped_nylium/,[120,45,48]],[/end_stone/,[220,222,160]],
-[/terracotta|clay/,[168,100,72]],[/iron|ore|diamond|gold|copper|emerald|redstone|lapis|coal/,[150,140,128]],[/cobble|stone|andesite|diorite|granite|tuff|calcite|bedrock|obsidian/,[120,120,124]],
-[/flower|poppy|dandelion|tulip|rose|orchid|allium|bluet|lilac|peony/,[190,80,120]],[/glass/,[170,210,225]],[/wool|carpet|concrete/,[180,180,185]],[/bed|chest|barrel|table|furnace|crafting/,[160,120,70]]];
-const colCache={};function blockRGB(n){if(colCache[n])return colCache[n];for(const[re,c]of BC)if(re.test(n))return colCache[n]=c;let h=0;for(let i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))|0;return colCache[n]=[90+(h&63),90+((h>>6)&63),90+((h>>12)&63)]}
-const AIR=new Set(['air','cave_air','void_air','light','barrier','structure_void']);
-function preview(id){const r=R(id),bot=r.bot;if(!bot||!bot.entity)return{offline:true};
- if(r.pv&&Date.now()-r.pv.t<900)return r.pv.d;
- const rad=Math.min(32,Math.max(6,+PCFG.previewRadius||20)),N=rad*2+1,me=bot.entity.position,base=me.floored(),by=base.y;
- const H=new Int16Array(N*N),RGB=new Uint8Array(N*N*3),W=new Uint8Array(N*N);let known=0;
- for(let dz=-rad;dz<=rad;dz++)for(let dx=-rad;dx<=rad;dx++){const i=(dz+rad)*N+dx+rad;let col=null,y=by+14,water=0,top=by-40;
-  for(;y>=top;y--){let b;try{b=bot.blockAt(base.offset(dx,y-by,dz))}catch{b=null}if(!b){if(y>by)continue;break}
-   if(AIR.has(b.name))continue;if(b.name==='water'){water++;if(!col)col=blockRGB('water');continue}if(!col)col=blockRGB(b.name);break}
-  if(!col){RGB[i*3]=18;RGB[i*3+1]=20;RGB[i*3+2]=26;H[i]=by;continue}known++;H[i]=y;W[i]=Math.min(water,12);
-  let[R_,G,B]=col;if(water){const k=Math.max(.45,1-water*.06);R_*=k;G*=k;B*=k}RGB[i*3]=R_;RGB[i*3+1]=G;RGB[i*3+2]=B}
- for(let z=0;z<N;z++)for(let x=0;x<N;x++){const i=z*N+x;if(!W[i]&&x&&z&&known){const d=H[i]-H[i-N-1],k=d>0?1.18:d<0?.8:1;for(let j=0;j<3;j++)RGB[i*3+j]=Math.min(255,RGB[i*3+j]*k)}}
- const ents=[];for(const e of Object.values(bot.entities)){if(e===bot.entity||!e.position)continue;const dx=e.position.x-me.x,dz=e.position.z-me.z;if(Math.abs(dx)>rad||Math.abs(dz)>rad)continue;
-  ents.push({t:e.type==='player'?'p':HOSTILE.has(e.name)?'h':'o',n:e.username||e.displayName||e.name||'?',x:+(dx+(me.x-base.x)+rad).toFixed(2),z:+(dz+(me.z-base.z)+rad).toFixed(2)});if(ents.length>80)break}
- const d={n:N,rad,img:Buffer.from(RGB).toString('base64'),ents,me:{x:+(me.x-base.x+rad).toFixed(2),z:+(me.z-base.z+rad).toFixed(2),yaw:bot.entity.yaw},pos:fp(me),known:known>0,y:by};
- r.pv={t:Date.now(),d};return d}
+// ---------- radar: where players / hostile mobs / animals are around the bot (cheap: no block scanning) ----------
+const ANIMAL=new Set(['mob','animal','passive','ambient','water_creature','living','hostile']);
+const nice=n=>String(n||'?').replace(/_/g,' ').replace(/\b\w/g,x=>x.toUpperCase());
+function radar(id){const r=R(id),bot=r.bot;if(!bot||!bot.entity)return{offline:true};const rg=Math.min(128,Math.max(8,+PCFG.radarRange||32)),me=bot.entity.position,ents=[];
+ for(const e of Object.values(bot.entities)){if(e===bot.entity||!e.position)continue;const dx=e.position.x-me.x,dz=e.position.z-me.z,d=Math.hypot(dx,dz);if(d>rg)continue;
+  const t=e.type==='player'?'p':(HOSTILE.has(e.name)||e.type==='hostile')?'h':ANIMAL.has(e.type)?'o':null;if(!t)continue;
+  ents.push({t,n:e.type==='player'?e.username:nice(e.displayName||e.name),dx:+dx.toFixed(1),dz:+dz.toFixed(1),dy:+(e.position.y-me.y).toFixed(0),d:+d.toFixed(1)})}
+ ents.sort((a,b)=>a.d-b.d);return{range:rg,yaw:bot.entity.yaw,pos:fp(me),ents:ents.slice(0,80)}}
 // ---------- state for the panel (never includes host/webhook) ----------
-function view(c){const r=R(c.id),b=r.bot,e=b&&b.entity,v={id:c.id,name:c.name,username:c.username,roamOn:!!(c.roam&&c.roam.enabled),file:c.file,err:c.err,enabled:c.enabled,status:c.err&&!r.bot?'config':r.status,logs:r.logs.slice(-150),
+function view(c){const r=R(c.id),b=r.bot,e=b&&b.entity,v={id:c.id,name:c.name,username:c.username,roamOn:!!(c.roam&&c.roam.enabled),file:c.file,err:c.err,enabled:c.enabled,status:c.err&&!r.bot?'config':r.status,
  dn:(r.diag||[]).length,dsev:(r.diag||[]).filter(x=>Date.now()-x.t<600000&&x.sev==='error').length,pos:e?fp(e.position):null,roaming:!!r.roaming,roamPaused:!!r.roamPause,ramMB:ramFor(c.id),health:b&&b.health!=null?Math.round(b.health):null,food:b&&b.food!=null?b.food:null,players:0,plist:[],inv:[],nearby:[],slot:b?b.quickBarSlot:0,
- ver:(b&&b.version)||(r.verSel&&r.verSel!=='auto'?r.verSel:'')||'',srv:r.pg?r.pg.name+(r.pg.online!=null?' · '+r.pg.online+'/'+r.pg.max+' online':''):'',auth:String(r.authOverride||c.auth||'offline'),realName:(b&&b.username)||'',
+ ver:(b&&b.version)||(r.verSel&&r.verSel!=='auto'?r.verSel:'')||'',srv:r.pg?r.pg.name+(r.pg.online!=null?' · '+r.pg.online+'/'+r.pg.max+' online':''):'',auth:String(c.auth||'offline'),realName:(b&&b.username)||'',
  up:r.since&&r.status==='online'?Math.floor((Date.now()-r.since)/1000):0,reconnects:r.reconnects,ping:b&&b.player?b.player.ping:null};
  if(b&&b.players){const n=Object.keys(b.players);v.players=n.length;v.plist=n.slice(0,60)}
  if(e){try{v.inv=b.inventory.items().map(i=>({n:i.name,c:i.count,s:i.slot}));
   v.nearby=Object.values(b.entities).filter(x=>x!==e&&(x.type==='player'||HOSTILE.has(x.name))).map(x=>({n:x.username||x.name,t:x.type,d:+x.position.distanceTo(e.position).toFixed(1),p:fp(x.position)})).sort((a,b)=>a.d-b.d).slice(0,15)}catch{}}
  return v}
-setInterval(()=>{if(!clients.size)return;const dk=refreshDisk(),d='data: '+JSON.stringify({bots:cfgs.map(view),up:Math.floor((Date.now()-T0)/1000),sys:{title:PCFG.title,dn:(R('_panel').diag||[]).length,ramLimitMB:ramLimit(),rssMB:Math.round(process.memoryUsage().rss/MB),diskUsedMB:dk.usedMB,diskFreeGB:dk.freeGB,diskTotalGB:dk.totalGB,previewMs:+PCFG.previewRefreshMs||1500}})+'\n\n';clients.forEach(x=>x.write(d))},1000);
+function sysInfo(){const dk=refreshDisk();return{title:PCFG.title,dn:(R('_panel').diag||[]).length,ramLimitMB:ramLimit(),rssMB:Math.round(process.memoryUsage().rss/MB),diskUsedMB:dk.usedMB,diskFreeGB:dk.freeGB,diskTotalGB:dk.totalGB}}
 // ---------- bot logic ----------
 const clr=r=>{r.timers.forEach(t=>{clearInterval(t);clearTimeout(t)});r.timers=[]};
 const pulse=(bot,k,ms)=>{bot.setControlState(k,true);setTimeout(()=>{try{bot.setControlState(k,false)}catch{}},ms)};
@@ -209,11 +200,6 @@ function ensurePF(id){const c=cfg(id),r=R(id),bot=r.bot;if(!pathfinderLib||!bot|
 const SWORDS=['netherite_sword','diamond_sword','iron_sword','stone_sword','golden_sword','wooden_sword'];
 function extras(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot)return;const L=()=>cfg(id)||c,alive=()=>r.bot===bot&&bot.entity;
  const every=(fn,ms)=>r.timers.push(setInterval(()=>{if(alive())try{fn()}catch{}},ms));
- // go to a fixed point first (settings: goto)
- const G=c.goto;if(G&&G.enabled&&ensurePF(id)){r.gotoBusy=true;if(G.setRoamCenter!==false)r.home={x:+G.x,z:+G.z};log(id,'Walking to '+G.x+', '+G.y+', '+G.z);
-  const fin=()=>{if(!r.gotoBusy)return;r.gotoBusy=false;clearTimeout(gt);try{bot.removeListener('goal_reached',fin);bot.removeListener('path_stop',fin)}catch{}};
-  const gt=setTimeout(()=>{try{bot.pathfinder.setGoal(null)}catch{}fin()},Math.max(10,+G.timeoutSeconds||60)*1000);r.timers.push(gt);bot.once('goal_reached',fin);bot.once('path_stop',fin);
-  try{bot.pathfinder.setGoal(new pathfinderLib.goals.GoalNear(+G.x,+G.y,+G.z,Math.max(1,+G.tolerance||1)))}catch{fin()}}
  // auto eat
  every(()=>{const A=L().autoEat;if(!A||!A.enabled||r.eating||bot.food==null||bot.food>(+A.startAt||14))return;
   const foods=(bot.registry&&bot.registry.foodsByName)||{},pref=(A.preferred||[]).map(String),bad=new Set((A.avoid||[]).map(String));
@@ -226,16 +212,8 @@ function extras(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot)return;const L
   if(Date.now()-(r.lastHit||0)<(+K.cooldownMs||600))return;r.lastHit=Date.now();
   if(K.equipWeapon!==false){const w=SWORDS.map(n=>bot.inventory.items().find(i=>i.name===n)).find(Boolean);if(w&&(!bot.heldItem||bot.heldItem.name!==w.name))bot.equip(w,'hand').catch(()=>{})}
   bot.lookAt(t.e.position.offset(0,(t.e.height||1.6)*.8,0),true);bot.attack(t.e)},250);
- // run away from hostile mobs (only when combat is off)
- every(()=>{const M=L().avoidMobs,K=L().combat;if(!M||!M.enabled||(K&&K.enabled)||!ensurePF(id)||r.fleeing)return;const d=Math.max(3,+M.distance||6),t=near(bot,e=>HOSTILE.has(e.name),d);if(!t)return;
-  r.fleeing=true;try{bot.pathfinder.setGoal(new pathfinderLib.goals.GoalInvert(new pathfinderLib.goals.GoalFollow(t.e,d+6)),true)}catch{}
-  setTimeout(()=>{r.fleeing=false;try{bot.pathfinder.setGoal(null)}catch{}},2500)},1000);
- // sleep in a nearby bed at night
- every(()=>{const S=L().sleep;if(!S||!S.enabled||r.sleeping||bot.isSleeping)return;const tm=bot.time&&bot.time.timeOfDay;if(tm==null||tm<12542||tm>23458)return;
-  const bed=bot.findBlock({matching:b=>bot.isABed(b),maxDistance:Math.max(4,+S.searchRadius||24)});if(!bed)return;r.sleeping=true;
-  (async()=>{try{if(bot.entity.position.distanceTo(bed.position)>3&&ensurePF(id)){bot.pathfinder.setGoal(new pathfinderLib.goals.GoalNear(bed.position.x,bed.position.y,bed.position.z,2));await sleep(8000);bot.pathfinder.setGoal(null)}await bot.sleep(bed);log(id,'Sleeping in a bed')}catch(e){log(id,'Sleep: '+e.message)}finally{setTimeout(()=>{r.sleeping=false},30000)}})()},5000);
  // look around on its own timer
- every(()=>{const a=L().afk;if(!a||!a.enabled||!a.lookAround||r.roaming||r.fleeing)return;bot.look(Math.random()*Math.PI*2,(Math.random()-.5)*.8,false)},Math.max(1,+c.afk.lookIntervalSeconds||5)*1000)}
+ every(()=>{const a=L().afk;if(!a||!a.enabled||!a.lookAround||r.roaming)return;bot.look(Math.random()*Math.PI*2,(Math.random()-.5)*.8,false)},Math.max(1,+c.afk.lookIntervalSeconds||5)*1000)}
 // ---------- random roaming inside a radius (default 100 blocks) ----------
 function roam(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot||!c.roam.enabled)return;
  if(!pathfinderLib){log(id,'Roam: mineflayer-pathfinder missing, run npm install');return}
@@ -244,16 +222,16 @@ function roam(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot||!c.roam.enabled
  log(id,'Roam on: radius '+c.roam.radius+' around '+Math.round(r.home.x)+', '+Math.round(r.home.z));
  const rnd=(a,b)=>a+Math.random()*(b-a);
  const next=()=>{if(r.bot!==bot||!bot.entity)return;const L=cfg(id)||c,o=L.roam;if(!o.enabled){r.roaming=false;return}
-  if(r.roamPause||r.gotoBusy||r.sleeping||r.fleeing||r.eating||Date.now()<(r.manualUntil||0)){r.timers.push(setTimeout(next,r.gotoBusy||r.eating?1500:3000));return}
+  if(r.roamPause||r.eating||Date.now()<(r.manualUntil||0)){r.timers.push(setTimeout(next,3000));return}
   const R0=Math.max(5,+o.radius||100),lo=Math.max(2,+o.stepMin||8),hi=Math.max(lo,+o.stepMax||24),me=bot.entity.position;
-  const circ=o.mode==='circle';let tx,tz;if(circ){r.ang=(r.ang||0)+((+o.circleStepDeg||45)*Math.PI/180);const cr=Math.max(2,+o.circleRadius||4);tx=r.home.x+Math.cos(r.ang)*cr;tz=r.home.z+Math.sin(r.ang)*cr}else for(let i=0;i<12;i++){const a=Math.random()*Math.PI*2,d=rnd(lo,hi);tx=me.x+Math.cos(a)*d;tz=me.z+Math.sin(a)*d;
+  let tx,tz;for(let i=0;i<12;i++){const a=Math.random()*Math.PI*2,d=rnd(lo,hi);tx=me.x+Math.cos(a)*d;tz=me.z+Math.sin(a)*d;
    if(Math.hypot(tx-r.home.x,tz-r.home.z)<=R0)break;if(i===11){tx=r.home.x+rnd(-R0/3,R0/3);tz=r.home.z+rnd(-R0/3,R0/3)}}
   r.roaming=true;let done=false;
   const fin=()=>{if(done)return;done=true;clearTimeout(gu);try{bot.removeListener('goal_reached',fin);bot.removeListener('path_stop',fin)}catch{}r.roaming=false;
-   const w=circ?Math.max(200,+o.circleDelayMs||1500):rnd(Math.max(0,+o.pauseMinSeconds||3),Math.max(+o.pauseMinSeconds||3,+o.pauseMaxSeconds||12))*1000;r.timers.push(setTimeout(next,w))};
+   const w=rnd(Math.max(0,+o.pauseMinSeconds||3),Math.max(+o.pauseMinSeconds||3,+o.pauseMaxSeconds||12))*1000;r.timers.push(setTimeout(next,w))};
   const gu=setTimeout(()=>{try{bot.pathfinder.setGoal(null)}catch{}fin()},Math.max(8,+o.giveUpSeconds||25)*1000);
   bot.once('goal_reached',fin);bot.once('path_stop',fin);r.timers.push(gu);
-  try{bot.pathfinder.setGoal(circ?new goals.GoalNearXZ(tx,tz,1):new goals.GoalNearXZ(tx,tz,2))}catch(e){fin()}};
+  try{bot.pathfinder.setGoal(new goals.GoalNearXZ(tx,tz,2))}catch(e){fin()}};
  r.timers.push(setTimeout(next,4000))}
 // ---------- Minecraft version detection (1.8 ... newest supported by the installed mineflayer) ----------
 let MCD=null;try{MCD=require('minecraft-data')}catch{}
@@ -303,14 +281,13 @@ function start(id,manual){loadAll();const c=cfg(id),r=R(id);if(!c)return;if(manu
  if(c.err){log(id,c.err);r.status='config';r.want=false;diag(id,'cfg','error','Config needs attention',c.err,'Edit '+c.file+' (or set the BOT'+(id.replace(/\D/g,'')||'1')+'_HOST / BOT'+(id.replace(/\D/g,'')||'1')+'_USERNAME variables), then press Reload configs.',false);return}
  r.want=true;if(r.bot||r.starting)return;r.status='connecting';r.lastKick='';r.ready=false;r.starting=true;
  resolveVersion(id,c,r).then(v=>{r.starting=false;if(r.want&&!r.bot)launch(id,v)}).catch(e=>{r.starting=false;log(id,'Version check failed: '+e.message);if(r.want&&!r.bot)launch(id,'')})}
-function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.pf=false;r.sleeping=false;r.eating=false;r.fleeing=false;r.gotoBusy=false;r.verSel=ver||'auto';
- const au=String(r.authOverride||c.auth||'offline').toLowerCase();
+function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.pf=false;r.eating=false;r.verSel=ver||'auto';
+ const au=String(c.auth||'offline').toLowerCase();
  // FIX: mineflayer defaults to online (Microsoft/Mojang) login when "auth" is missing, which makes cracked/offline bots fail to join.
  let un=c.username.trim();if(au==='offline'){const sn=safeName(un);if(sn!==un){diag(id,'uname','warn','Username was invalid','"'+un+'" is not allowed in Minecraft (3-16 letters, numbers, underscore).','Auto-fix: using "'+sn+'" instead. Change "username" in the config to remove this notice.',true);un=sn}}
  const o={host:c.host,port:c.port,username:un,auth:au,viewDistance:['tiny','short','normal','far'].includes(c.viewDistance)?c.viewDistance:'tiny',checkTimeoutInterval:Math.max(30,+c.keepAliveTimeoutSeconds||90)*1000,hideErrors:c.hideErrors!==false,respawn:c.autoRespawn!==false};
  if(ver)o.version=ver;
  if(au==='microsoft'){o.profilesFolder=path.join(DDIR,'auth-cache',id);try{fs.mkdirSync(o.profilesFolder,{recursive:true})}catch{}
-  if(c.microsoft&&c.microsoft.authTitle)o.authTitle=String(c.microsoft.authTitle);if(c.microsoft&&c.microsoft.flow)o.flow=String(c.microsoft.flow);
   o.onMsaCode=d=>{diag(id,'msa','info','Microsoft sign-in needed','Open '+d.verification_uri+' and enter code '+d.user_code,'Sign in with the Minecraft account, the bot joins automatically afterwards.',false);log(id,'MICROSOFT LOGIN: open '+d.verification_uri+' and enter code '+d.user_code);notify(id,'join','🔑 Microsoft login needed: '+d.verification_uri+'  code **'+d.user_code+'**',0xfaa61a)}}
  let bot;try{bot=mineflayer.createBot(o)}catch(e){log(id,'Error: '+e.message);if(!classify(id,e.message,'while creating the bot'))diag(id,'create','error','Bot could not be created',e.message,'Check the config values (host, port, version, auth).',false);
   if(c.reconnect.enabled){r.status='reconnecting';r.fails=(r.fails||0)+1;const d=Math.max(10,+c.reconnect.delaySeconds||10)+Math.min(r.fails*5,110);log(id,'Retrying in '+d+'s');setTimeout(()=>{if(r.want&&!r.bot)start(id)},d*1000)}else{r.status='stopped';r.want=false}return}
@@ -335,10 +312,9 @@ function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.p
   notify(id,'attack',`⚔️ Bot took damage${a?' — likely from **'+(a.e.username||a.e.name)+'**':''} (HP ${Math.round(bot.health)})`,0xf04747,10)});
  bot.on('playerJoined',p=>{if(r.ready&&p.username!==bot.username)notify(id,'player','➕ **'+p.username+'** joined the server',0x43b581,0,'j'+p.username)});
  bot.on('playerLeft',p=>{if(r.ready)notify(id,'player','➖ **'+p.username+'** left the server',0x747f8d,0,'l'+p.username)});
- bot.on('chat',(u,m)=>{const RS=((cfg(id)||c).chat||{}).respond;if(RS&&RS.enabled&&u!==bot.username&&m.toLowerCase().includes(bot.username.toLowerCase())&&Date.now()-(r.lastReply||0)>(+RS.cooldownSeconds||20)*1000){const rl=(Array.isArray(RS.replies)?RS.replies:[]).filter(Boolean);if(rl.length){r.lastReply=Date.now();setTimeout(()=>r.bot===bot&&bot.chat(String(rl[Math.floor(Math.random()*rl.length)]).replace(/\{player\}/g,u).slice(0,256)),+RS.delayMs||1500)}}
-  const kw=((cfg(id)||c).chat||{}).keywords||[];if(u!==bot.username&&(m.toLowerCase().includes(bot.username.toLowerCase())||kw.some(k=>k&&m.toLowerCase().includes(String(k).toLowerCase()))))notify(id,'chat',`💬 **${u}**: ${m}`)});
+ bot.on('chat',(u,m)=>{  const kw=((cfg(id)||c).chat||{}).keywords||[];if(u!==bot.username&&(m.toLowerCase().includes(bot.username.toLowerCase())||kw.some(k=>k&&m.toLowerCase().includes(String(k).toLowerCase()))))notify(id,'chat',`💬 **${u}**: ${m}`)});
  r.au={reg:0,log:0,t:0,single:false};
- bot.on('messagestr',m=>{const L=cfg(id)||c;if((L.chat||{}).showInConsole!==false)log(id,m);if((L.chat||{}).saveToFile){try{fs.mkdirSync(DLOG,{recursive:true});fs.appendFileSync(path.join(DLOG,id+'-chat.log'),new Date().toISOString()+'  '+m+'\n')}catch{}}const A=L.authMe,t=String(m).toLowerCase();if(!A||!A.enabled)return;const pw=authPass(L),a=r.au,now=Date.now();
+ bot.on('messagestr',m=>{const L=cfg(id)||c;if((L.chat||{}).showInConsole!==false)log(id,m,'chat');const A=L.authMe,t=String(m).toLowerCase();if(!A||!A.enabled)return;const pw=authPass(L),a=r.au,now=Date.now();
   if(/wrong password|incorrect password|invalid password|password is incorrect|bad password/.test(t)){diag(id,'authpw','error','Login password was rejected','The server says the password is wrong for this account (it may have been registered earlier with another password).','Set "authMe.password" (or the BOT_PASSWORD variable) to the real password, or ask an admin to /unregister the bot.',false);return}
   if(/email|e-mail/.test(t)&&/\/(register|reg)/.test(t)&&!A.email&&/<[^>]*mail|mail>|\[.*mail/.test(t)){diag(id,'authmail','warn','Server asks for an email on register','The register command needs an email address.','Set "authMe.email" in the bot config.',false)}
   if(now-a.t<2500)return;
@@ -384,10 +360,12 @@ http.createServer(async(q,s)=>{
   fails[ip]={n:f.n+1,t:Date.now()};return json({error:'Wrong password'},401)}
  if(u==='/health')return json({ok:1,up:Math.floor((Date.now()-T0)/1000)});
  if(!authed(q))return json({error:'auth'},401);
- if(u==='/api/events'){s.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});s.write('retry: 2000\n: connected\n\n');clients.add(s);q.on('close',()=>clients.delete(s));return}
- if(u==='/api/bots'&&q.method==='GET')return json(cfgs.map(view));
+ if(u==='/api/state'){const qs=new URLSearchParams(q.url.split('?')[1]||''),id=qs.get('bot'),after=+qs.get('after')||0,out={bots:cfgs.map(view),up:Math.floor((Date.now()-T0)/1000),sys:sysInfo()};
+  if(id&&cfg(id)){const lg=LG(id),all=lg.getLines(),last=all.length?all[all.length-1].n:0,rs=after>last;out.logs={lines:(rs?all:all.filter(x=>x.n>after)).slice(-500),last,reset:rs||after===0};out.radar=radar(id)}
+  return json(out,200,{'Cache-Control':'no-store'})}
+if(u==='/api/bots'&&q.method==='GET')return json(cfgs.map(view));
  let dm=u.match(/^\/api\/bots\/([\w-]+)\/diag$/);if(dm&&q.method==='GET')return json({list:(R(dm[1]).diag||[]).slice(-60).reverse()});
- let pm=u.match(/^\/api\/bots\/([\w-]+)\/preview$/);if(pm&&q.method==='GET'){if(!cfg(pm[1]))return json({error:'no bot'},404);return json(preview(pm[1]))}
+ if(u==='/api/clear'&&q.method==='POST'){const b=await body(q);if(cfg(b.id)){LG(b.id).clear();return json({ok:1})}return json({error:'no bot'},404)}
  if(u==='/api/reload'&&q.method==='POST'){loadAll();return json({ok:1,bots:cfgs.length})}
  let m=u.match(/^\/api\/all\/(start|stop|restart)$/);
  if(m&&q.method==='POST'){loadAll();const a=m[1];cfgs.forEach((c,i)=>{if(a==='stop')stop(c.id);else if(a==='start')setTimeout(()=>start(c.id,true),i*1500);else{stop(c.id);setTimeout(()=>start(c.id,true),3000+i*1500)}});return json({ok:1})}
@@ -398,7 +376,7 @@ http.createServer(async(q,s)=>{
  if(act==='restart'){stop(id);setTimeout(()=>start(id,true),3000);return json({ok:1})}
  const bot=R(id).bot;if(!bot||!bot.entity)return json({error:'bot offline'},400);
  if(act==='roam'){const r=R(id);r.roamPause=!b.value;if(r.roamPause)try{bot.pathfinder&&bot.pathfinder.setGoal(null)}catch{}return json({ok:1,roaming:!r.roamPause})}
- if(act==='chat'){bot.chat(String(b.text||'').slice(0,256));return json({ok:1})}
+ if(act==='chat'){const tx=String(b.text||'').slice(0,256);bot.chat(tx);log(id,'> '+tx,'cmd');return json({ok:1})}
  if(act==='control'){R(id).manualUntil=Date.now()+15000;ctl(bot,b);return json({ok:1})}
  json({error:'bad'},400)}catch(e){json({error:e.message},500)}
 }).listen(PORT,'0.0.0.0',()=>{console.log('Its Bot Panel -> http://localhost:'+PORT+'  ('+cfgs.length+' bot configs loaded)');

@@ -59,7 +59,6 @@ body:not(.sb-open) #tg svg{transform:rotate(180deg)}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .err{color:var(--red);font-size:13.5px;margin:-6px 0 14px}.err:empty{display:none}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:14px}
-.dt{display:grid;gap:2px}.dt>div{display:flex;justify-content:space-between;gap:14px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}.dt>div:last-child{border:0}.dt span{color:var(--sub);white-space:nowrap}.dt b{font-weight:600;text-align:right;overflow-wrap:anywhere}.dt .hp{color:var(--red)}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
 .tile span{display:block;color:var(--sub);font-size:13px;margin-bottom:5px}
 .tile b{display:block;font-size:20px;font-weight:650;letter-spacing:-.3px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -85,7 +84,13 @@ body:not(.sb-open) #tg svg{transform:rotate(180deg)}
 
 /* console */
 .con{background:var(--con);color:#d3dbe1;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border-radius:10px;padding:12px 14px;height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word;border:1px solid var(--line)}
-.con .e{color:#ff7b72}.con .p{color:#7ee787}.con .i{color:#79c0ff}.con .w{color:#f2cc60}.con .t{color:#5e6b75}
+.con .ln{display:block}.con .ln time{color:#5e6b75;margin-right:10px}.con:empty:before{content:'No output yet.';color:#5e6b75}
+.L-ok{color:#7ee787}.L-warn{color:#f2cc60}.L-err{color:#ff7b72}.L-chat{color:#e6ecef}.L-cmd{color:#d2a8ff}.L-sys{color:#79c0ff}.L-info{color:#aab6bd}
+.dt{display:grid;gap:2px}.dt>div{display:flex;justify-content:space-between;gap:14px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}.dt>div:last-child{border:0}.dt span{color:var(--sub);white-space:nowrap}.dt b{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.rd{outline:0}.rd:focus-visible{outline:2px solid var(--acc)}
+.rdbox{position:relative;border-radius:50%;overflow:hidden;aspect-ratio:1;width:100%;max-width:340px;margin:0 auto;background:#07110b;border:1px solid var(--line)}.rdbox canvas{width:100%;height:100%;display:block}
+.rl{display:grid;gap:2px;margin-top:10px}.rl .ri{display:flex;align-items:center;gap:9px;padding:6px 2px;font-size:13.5px;border-bottom:1px solid var(--line)}.rl .ri:last-child{border:0}.rl i{width:9px;height:9px;border-radius:50%;flex:none}.rl b{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rl span{color:var(--sub);white-space:nowrap}.rl .none{color:var(--sub);font-size:13px;padding:6px 2px}
+#net{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:90;background:var(--red);color:#fff;padding:8px 16px;border-radius:999px;font-size:13.5px;font-weight:600;box-shadow:0 4px 18px rgba(0,0,0,.35)}#net[hidden]{display:none}
 .chat{display:flex;gap:8px;margin-top:10px}
 .dg{height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px}.dg[hidden]{display:none}
 .dgi{border:1px solid var(--line);border-left:3px solid var(--amb);border-radius:10px;padding:10px 12px;background:var(--card2)}
@@ -134,6 +139,7 @@ input:focus{border-color:var(--acc)}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body class="sb-open">
+<div id=net hidden>Panel connection lost - retrying...</div>
 <aside id="sb">
  <div class="brand"><div class="logo"><svg width="15" height="15" viewBox="0 0 32 32"><path d="M16 4l11 6v12l-11 6-11-6V10z" fill="#fff" opacity=".95"/></svg></div><b id="ttl">Its Bot Panel</b></div>
  <nav id="nav"></nav>
@@ -178,15 +184,18 @@ $('#tg').onclick=()=>sb(!sbOpen);$('#bd').onclick=()=>sb(false);
 sb(sbOpen);
 
 /* ---------- state ---------- */
-let ES=null,DATA=[],SYS={},UP=0,PAGE=location.hash.slice(1)||'overview';const pages={};
-function login(){if(ES){ES.close();ES=null}$('#lg').classList.add('s');$('#pw').focus()}
+let DATA=[],SYS={},UP=0,PAGE=location.hash.slice(1)||'overview';const pages={};
+function login(){if(POLL){clearInterval(POLL);POLL=null}if($('#lg').classList.contains('s'))return;$('#lg').classList.add('s');$('#pw').focus()}
 async function go(){const r=await api('POST','/api/login',{password:$('#pw').value});if(r.error)return toast(r.error);$('#pw').value='';boot()}
 $('#lgb').onclick=go;$('#pw').onkeydown=e=>e.key==='Enter'&&go();
-async function boot(){const r=await api('GET','/api/bots');if(r.error)return;$('#lg').classList.remove('s');if(ES)ES.close();
- ES=new EventSource('/api/events');ES.onmessage=e=>render(JSON.parse(e.data));ES.onerror=()=>{fetch('/api/bots').then(r=>{if(r.status===401)login()}).catch(()=>{})}}
+let POLL=null,BUSY=false,FAILS=0;
+async function poll(){if(BUSY)return;BUSY=true;const id=PAGE!=='overview'?PAGE:'',d=id?pages[id]:null;let r=null;
+ try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),4500),x=await fetch('/api/state?bot='+encodeURIComponent(id)+'&after='+(d&&d._last||0),{signal:ac.signal,cache:'no-store'});clearTimeout(tm);
+  if(x.status===401){BUSY=false;return login()}r=await x.json()}catch(e){}
+ BUSY=false;if(!r||r.error){if(++FAILS>=2)$('#net').hidden=false;return}FAILS=0;$('#net').hidden=true;
+ render(r);const d2=id&&pages[id];if(d2&&PAGE===id){if(r.logs)applyLogs(d2,r.logs);if(r.radar)applyRadar(d2,r.radar)}}
+async function boot(){const r=await api('GET','/api/bots');if(r.error)return;$('#lg').classList.remove('s');if(!POLL){poll();POLL=setInterval(poll,1000)}}
 
-function colorize(t){return esc(t).split('\n').map(l=>{const m=l.match(/^(\d{1,2}:\d{2}:\d{2}(?:\s?[AP]M)?)\s{2}(.*)$/i),tm=m?`<span class=t>${m[1]}</span>  `:'',b=m?m[2]:l;
- const c=/\[discord\]/.test(b)?'i':/error|kicked|disconnect|died|uncaught|unhandled|fail|invalid|timeout|set "/i.test(b)?'e':/logged in|joined|rejoin|connecting|roam on/i.test(b)?'p':/stopped|warn|reconnecting|disabled|microsoft/i.test(b)?'w':'';return tm+(c?`<span class=${c}>${b}</span>`:b)}).join('\n')}
 
 /* ---------- navigation ---------- */
 function buildNav(){const n=$('#nav'),sig=DATA.map(c=>c.id+'|'+c.name).join(',')+'@'+PAGE;
@@ -224,19 +233,44 @@ function mkBot(){const d=document.createElement('div');d.className='bp';
   <div class=tile><span>Storage</span><b class=t5>-</b><div class=bar><i class=t5b></i></div></div>
  </div>
  <div class=g2>
-  <div class="card pv" tabindex=0><div class=ch><h3>Preview</h3><small class=pp></small></div>
-   <div class=pvbox><canvas width=41 height=41></canvas><div class=pvoff>Bot is offline.<br>Press Start to see the live view.</div></div>
-   <div class=keys><span><i style="background:#3b9cff"></i>Players</span><span><i style="background:#ff5a52"></i>Hostile mobs</span><span><i style="background:#e3c75b"></i>Other mobs</span><span><i style="background:#5fe07a"></i>Bot</span></div>
-   <div class=hint>Live top-down map around the bot, north is up. The bot is configured from its bot*.json file.</div></div>
-  <div class=card><div class=ch><h3>Bot details</h3></div><div class=dt></div></div>
+  <div class="card rd" tabindex=0><div class=ch><h3>Radar</h3><small class=rc></small><button class=btn data-a=roam style="padding:6px 12px;font-size:13px">Roaming</button></div>
+   <div class=rdbox><canvas width=340 height=340></canvas><div class=pvoff>Bot is offline.<br>Press Start to see the radar.</div></div>
+   <div class=keys><span><i style="background:#3b9cff"></i>Players</span><span><i style="background:#ff5a52"></i>Hostile mobs</span><span><i style="background:#e3c75b"></i>Animals / others</span><span><i style="background:#5fe07a"></i>Bot</span></div>
+   <div class=rl></div>
+   <div class=hint>Updates every second. Click the radar, then use W A S D and Space to drive the bot.</div></div>
+  <div class=card><div class=ch><h3>Controls</h3></div>
+   <div class=dp><button class=btn data-a=tl title="Turn left">⟲</button><button class=btn data-k=forward>▲</button><button class=btn data-a=tr title="Turn right">⟳</button>
+    <button class=btn data-k=left>◀</button><button class=btn data-k=back>▼</button><button class=btn data-k=right>▶</button></div>
+   <div class=lab>Movement</div>
+   <div class="row r3"><button class=btn data-k=jump>Jump</button><button class=btn data-t=sprint>Sprint</button><button class=btn data-t=sneak>Sneak</button></div>
+   <div class=lab>Actions</div>
+   <div class=row><button class=btn data-a=attack>Attack</button><button class=btn data-a=use>Use item</button><button class=btn data-a=look>Look at player</button><button class=btn data-a=respawn>Respawn</button></div>
+   <div class=row><button class="btn dng" data-a=clear style="grid-column:span 2">Release all keys</button></div></div>
  </div>
- <div class=card><div class=ch><div class=seg style="flex:1;max-width:300px"><button class=a data-tab=c>Console</button><button data-tab=p>Problems <b class=pb></b></button></div><small class=cn></small></div><div class=con></div><div class=dg hidden></div><div class=chat><input placeholder="Type a chat message or /command" enterkeyhint=send><button class="btn pri" data-a=send>Send</button></div></div>`;
+ <div class=card><div class=ch><h3>Bot details</h3></div><div class=dt></div></div>
+ <div class=card><div class=ch><div class=seg style="flex:1;max-width:300px"><button class=a data-tab=c>Console</button><button data-tab=p>Problems <b class=pb></b></button></div><small class=cn></small><button class=btn data-a=conclr style="padding:6px 12px;font-size:13px">Clear</button></div><div class=con></div><div class=dg hidden></div><div class=chat><input placeholder="Type a chat message or /command" enterkeyhint=send><button class="btn pri" data-a=send>Send</button></div></div>`;
+ const held=new Set(),press=(b,k,v)=>{if(v){held.add(k);b&&b.classList.add('held')}else{held.delete(k);b&&b.classList.remove('held')}post(d._c.id,'control',{key:k,value:v})};
+ d.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture&&b.setPointerCapture(e.pointerId);press(b,k,true)});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>held.has(k)&&press(b,k,false)))});
  d.onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=d._c.id,a=b.dataset.a;
   if(b.dataset.tab){d._tab=b.dataset.tab;d.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('a',x===b));d.querySelector('.con').hidden=d._tab!=='c';d.querySelector('.dg').hidden=d._tab!=='p';d.querySelector('.chat').style.display=d._tab==='c'?'':'none';d._dn=-1;upBot(d,d._c);return}
+  if(b.dataset.t){const on=!b.classList.contains('on');b.classList.toggle('on',on);return post(id,'control',{key:b.dataset.t,value:on})}
   if(a==='start'||a==='stop'||a==='restart')post(id,a).then(r=>r.error&&toast(r.error));
+  else if(a==='conclr'){d.querySelector('.con').textContent='';d.querySelector('.cn').textContent='0 lines';api('POST','/api/clear',{id})}
+  else if(a==='roam')post(id,'roam',{value:d._c.roamPaused}).then(r=>r&&r.error&&toast(r.error));
+  else if(a==='tl')post(id,'control',{key:'turn',value:.8});else if(a==='tr')post(id,'control',{key:'turn',value:-.8});
+  else if(['look','attack','use','respawn'].includes(a))post(id,'control',{do:a==='look'?'lookat':a}).then(r=>r&&r.error&&toast(r.error));
+  else if(a==='clear'){d.querySelectorAll('[data-t]').forEach(x=>x.classList.remove('on'));held.clear();d.querySelectorAll('.held').forEach(x=>x.classList.remove('held'));post(id,'control',{clear:1})}
   else if(a==='send'){const i=d.querySelector('.chat input');if(i.value){post(id,'chat',{text:i.value}).then(r=>r&&r.error&&toast(r.error));i.value=''}}};
  d.querySelector('.chat input').onkeydown=e=>{if(e.key==='Enter')d.querySelector('[data-a=send]').click()};
- d._off=document.createElement('canvas');d._pv={busy:false,t:0,ok:undefined};return d}
+ /* keyboard driving while the preview card has focus */
+ const KM={w:'forward',a:'left',s:'back',d:'right',' ':'jump',arrowup:'forward',arrowleft:'left',arrowdown:'back',arrowright:'right'},pv=d.querySelector('.rd');
+ pv.addEventListener('keydown',e=>{const k=KM[e.key.toLowerCase()];if(!k||e.repeat||e.ctrlKey||e.metaKey)return;e.preventDefault();press(d.querySelector(`[data-k=${k}]`),k,true)});
+ pv.addEventListener('keyup',e=>{const k=KM[e.key.toLowerCase()];if(k)press(d.querySelector(`[data-k=${k}]`),k,false)});
+ pv.addEventListener('blur',()=>{[...held].forEach(k=>press(d.querySelector(`[data-k=${k}]`),k,false))});
+ pv.querySelector('.rdbox').addEventListener('pointerdown',()=>pv.focus());
+ d._cv=d.querySelector('.rdbox canvas');d._last=0;return d}
 const SEV={error:'Problem',warn:'Warning',info:'Notice',ok:'OK'};
 function dgHtml(list){if(!list||!list.length)return'<div class=none>No problems found. If something goes wrong, the reason and the fix will appear here.</div>';
  return list.map(e=>`<div class="dgi ${e.sev}"><span class="tg ${e.auto?'fx':''}">${e.auto?'Auto-fixed':'Action needed'} · ${esc(e.time)}</span><b>${esc(e.title)}</b><p>${esc(e.detail)}</p>${e.fix?`<p><span>Fix:</span> ${esc(e.fix)}</p>`:''}</div>`).join('')}
@@ -247,33 +281,42 @@ function upBot(d,c){d._c=c;const q=s=>d.querySelector(s),on=c.status==='online';
  q('.t2').textContent=on?fu(c.up):'-';q('.t3').textContent=on?c.players:'-';
  const rl=SYS.ramLimitMB||512;q('.t4').textContent=c.ramMB?fmb(c.ramMB):'-';setBar(q('.t4b'),(c.ramMB||0)/rl*100);
  const tot=(SYS.diskUsedMB||0)+(SYS.diskFreeGB||0)*1024;q('.t5').textContent=fmb(SYS.diskUsedMB||0);setBar(q('.t5b'),tot?SYS.diskUsedMB/tot*100:0);
- q('.t6').textContent=on&&c.ver?c.ver:(c.status==='connecting'||c.status==='reconnecting'?'detecting…':'-');q('.t6s').textContent=c.srv||'';
- {const rows=[['Account',(c.realName||c.username)+' · '+(c.auth==='microsoft'?'Microsoft':'Offline')],['Server',c.srv||'-'],['Health',on&&c.health!=null?c.health+' / 20':'-'],['Food',on&&c.food!=null?c.food+' / 20':'-'],['Position',on&&c.pos?c.pos:'-'],['Ping',on&&c.ping!=null?c.ping+' ms':'-'],['Movement',on?(c.roamOn?(c.roamPaused?'roaming paused':c.roaming?'walking':'resting'):'roaming off'):'-'],['Rejoins',String(c.reconnects||0)],['Config file',c.file]];
+ const rb=q('[data-a=roam]');rb.style.display=c.roamOn?'':'none';rb.classList.toggle('on',on&&c.roamOn&&!c.roamPaused);rb.textContent=c.roamPaused?'Roaming paused':c.roaming?'Roaming…':'Roaming on';
+ q('.t6').textContent=on&&c.ver?c.ver:(c.status==='connecting'||c.status==='reconnecting'?'detecting...':'-');q('.t6s').textContent=c.srv||'';
+ {const rows=[['Account',(c.realName||c.username)+' - '+(c.auth==='microsoft'?'Microsoft':'Offline')],['Server',c.srv||'-'],['Health',on&&c.health!=null?c.health+' / 20':'-'],['Food',on&&c.food!=null?c.food+' / 20':'-'],['Position',on&&c.pos?c.pos:'-'],['Ping',on&&c.ping!=null?c.ping+' ms':'-'],['Movement',on?(c.roamOn?(c.roamPaused?'roaming paused':c.roaming?'walking':'resting'):'roaming off'):'-'],['Rejoins',String(c.reconnects||0)],['Config file',c.file]];
   const h=rows.map(r=>`<div><span>${r[0]}</span><b>${esc(String(r[1]))}</b></div>`).join('');const dt=q('.dt');if(dt._h!==h){dt._h=h;dt.innerHTML=h}}
- q('.pp').textContent=on&&c.pos?c.pos:'';
  const off=q('.pvoff');
- if(!on){d._pv.ok=undefined;off.hidden=false;off.innerHTML=c.status==='connecting'||c.status==='reconnecting'?'Connecting to the server…':'Bot is offline.<br>Press Start to see the live view.'}
- else if(!d._pv.ok){off.hidden=false;off.innerHTML='Waiting for the world to load…'}
+ if(!on){d._rd=null;q('.rc').textContent='';q('.rl').innerHTML='';off.hidden=false;off.innerHTML=c.status==='connecting'||c.status==='reconnecting'?'Connecting to the server...':'Bot is offline.<br>Press Start to see the radar.'}
+ else if(!d._rd){off.hidden=false;off.innerHTML='Waiting for the world to load...'}
  const pb=q('.pb');pb.textContent=c.dn?c.dn:'';pb.style.color=c.dsev?'var(--red)':'';
  if(d._tab==='p'&&c.dn!==d._dn){d._dn=c.dn;api('GET',`/api/bots/${c.id}/diag`).then(r=>{q('.dg').innerHTML=dgHtml(r&&r.list)})}
- const l=q('.con'),n=l.scrollTop+l.clientHeight>=l.scrollHeight-30,t=c.logs.join('\n');q('.cn').textContent=c.logs.length+' lines';
- if(l._t!==t){l._t=t;l.innerHTML=colorize(t)||'<span class=t>No output yet.</span>';if(n||!l._i){l.scrollTop=l.scrollHeight;l._i=1}}}
-async function pvTick(d){const c=d._c,p=d._pv;if(!c||c.status!=='online'||p.busy||document.hidden)return;if(Date.now()-p.t<(SYS.previewMs||1500)-50)return;
- p.busy=true;p.t=Date.now();const r=await api('GET',`/api/bots/${c.id}/preview`);p.busy=false;if(!r||r.error||r.offline)return;
- p.ok=!!r.known;d.querySelector('.pvoff').hidden=!!r.known;if(!r.known)d.querySelector('.pvoff').innerHTML='Waiting for the world to load…';else drawPv(d,r)}
-function drawPv(d,r){const cv=d.querySelector('canvas'),N=r.n,S=Math.max(8,Math.floor(640/N));
- if(cv.width!==N*S){cv.width=N*S;cv.height=N*S}
- const off=d._off;off.width=N;off.height=N;const ox=off.getContext('2d'),im=ox.createImageData(N,N),raw=atob(r.img);
- for(let i=0,j=0;i<N*N;i++){im.data[i*4]=raw.charCodeAt(j++);im.data[i*4+1]=raw.charCodeAt(j++);im.data[i*4+2]=raw.charCodeAt(j++);im.data[i*4+3]=255}
- ox.putImageData(im,0,0);const g=cv.getContext('2d');g.imageSmoothingEnabled=false;g.clearRect(0,0,cv.width,cv.height);g.drawImage(off,0,0,N*S,N*S);
- g.strokeStyle='rgba(255,255,255,.07)';g.lineWidth=1;g.beginPath();for(let i=0;i<=N;i+=8){g.moveTo(i*S,0);g.lineTo(i*S,N*S);g.moveTo(0,i*S);g.lineTo(N*S,i*S)}g.stroke();
- g.font=`600 ${Math.round(S*1.05)}px system-ui,sans-serif`;g.textAlign='center';
- for(const e of r.ents){const x=e.x*S,y=e.z*S,col=e.t==='p'?'#3b9cff':e.t==='h'?'#ff5a52':'#e3c75b';g.fillStyle=col;g.strokeStyle='rgba(0,0,0,.65)';g.lineWidth=2;g.beginPath();g.arc(x,y,S*(e.t==='o'?.34:.5),0,7);g.fill();g.stroke();
-  if(e.t==='p'){g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.8)';g.fillStyle='#fff';g.strokeText(e.n,x,y-S*.8);g.fillText(e.n,x,y-S*.8)}}
- const x=r.me.x*S,y=r.me.z*S,a=Math.atan2(-Math.cos(r.me.yaw),-Math.sin(r.me.yaw));
- g.save();g.translate(x,y);g.rotate(a);g.fillStyle='#5fe07a';g.strokeStyle='#05200c';g.lineWidth=2;g.beginPath();g.moveTo(S*1.1,0);g.lineTo(-S*.7,S*.7);g.lineTo(-S*.35,0);g.lineTo(-S*.7,-S*.7);g.closePath();g.fill();g.stroke();g.restore();
- g.fillStyle='rgba(255,255,255,.85)';g.font=`700 ${Math.round(S*1.1)}px system-ui,sans-serif`;g.textAlign='center';g.fillText('N',N*S/2,S*1.2)}
-setInterval(()=>{const d=pages[PAGE];if(d&&d._pv)pvTick(d)},400);
+}
+const DIR=['N','NE','E','SE','S','SW','W','NW'],RC={p:'#3b9cff',h:'#ff5a52',o:'#e3c75b'};
+const hms=t=>new Date(t).toLocaleTimeString([],{hour12:false});
+function applyLogs(d,L){const l=d.querySelector('.con');if(L.reset){l.textContent='';d._i=0}
+ const stick=!d._i||l.scrollTop+l.clientHeight>=l.scrollHeight-40;
+ if(L.lines.length){const f=document.createDocumentFragment();for(const e of L.lines){const x=document.createElement('div');x.className='ln L-'+(e.l||'info');const t=document.createElement('time');t.textContent=hms(e.t);x.append(t,e.m);f.append(x)}l.append(f);
+  while(l.childElementCount>600)l.firstElementChild.remove();if(stick){l.scrollTop=l.scrollHeight;d._i=1}}
+ d._last=L.last;d.querySelector('.cn').textContent=l.childElementCount+' lines'}
+function applyRadar(d,r){if(r.offline){d._rd=null;return}d._rd=r;const e=r.ents,p=e.filter(x=>x.t==='p').length,h=e.filter(x=>x.t==='h').length;
+ d.querySelector('.rc').textContent=p+' players - '+h+' hostile - '+r.range+' m';d.querySelector('.pvoff').hidden=true;
+ const rl=d.querySelector('.rl'),html=e.length?e.slice(0,8).map(x=>{const b=((Math.atan2(x.dx,-x.dz)*180/Math.PI)+360)%360;return`<div class=ri><i style="background:${RC[x.t]}"></i><b>${esc(x.n)}</b><span>${Math.round(x.d)} m - ${DIR[Math.round(b/45)%8]}${x.dy>3?' ^':x.dy<-3?' v':''}</span></div>`}).join(''):'<div class=none>Nobody nearby.</div>';
+ if(rl._h!==html){rl._h=html;rl.innerHTML=html}}
+function drawRadar(d){const r=d._rd,cv=d._cv;if(!cv)return;const box=cv.parentNode,S=Math.max(120,Math.round(box.clientWidth*(devicePixelRatio||1)));if(cv.width!==S){cv.width=S;cv.height=S}
+ const g=cv.getContext('2d'),C=S/2,R=C-4,u=S/340;g.clearRect(0,0,S,S);g.fillStyle='#07110b';g.fillRect(0,0,S,S);
+ g.strokeStyle='rgba(95,224,122,.22)';g.lineWidth=1;g.fillStyle='rgba(95,224,122,.55)';g.font=`${Math.round(10*u)}px system-ui,sans-serif`;g.textAlign='left';
+ for(let i=1;i<=3;i++){g.beginPath();g.arc(C,C,R*i/3,0,7);g.stroke();if(r)g.fillText(Math.round(r.range*i/3)+'m',C+3*u,C-R*i/3+11*u)}
+ g.beginPath();g.moveTo(C,C-R);g.lineTo(C,C+R);g.moveTo(C-R,C);g.lineTo(C+R,C);g.stroke();
+ g.fillStyle='rgba(255,255,255,.8)';g.font=`700 ${Math.round(12*u)}px system-ui,sans-serif`;g.textAlign='center';g.fillText('N',C,12*u);g.fillText('S',C,S-4*u);g.fillText('W',9*u,C+4*u);g.fillText('E',S-9*u,C+4*u);
+ const a=(performance.now()/2600%1)*Math.PI*2;if(g.createConicGradient){const gr=g.createConicGradient(a-1.1,C,C);gr.addColorStop(0,'rgba(95,224,122,0)');gr.addColorStop(.17,'rgba(95,224,122,.28)');gr.addColorStop(.1750,'rgba(95,224,122,0)');gr.addColorStop(1,'rgba(95,224,122,0)');g.fillStyle=gr;g.beginPath();g.arc(C,C,R,0,7);g.fill()}
+ g.strokeStyle='rgba(95,224,122,.8)';g.lineWidth=1.5;g.beginPath();g.moveTo(C,C);g.lineTo(C+Math.cos(a)*R,C+Math.sin(a)*R);g.stroke();
+ if(r){const k=R/r.range,pulse=.6+.4*Math.sin(performance.now()/180);g.textAlign='center';
+  for(const t of['o','h','p'])for(const e of r.ents){if(e.t!==t)continue;const x=C+e.dx*k,y=C+e.dz*k,rad=(t==='o'?3:4.5)*u;
+   if(t==='h'){g.fillStyle=`rgba(255,90,82,${.25*pulse})`;g.beginPath();g.arc(x,y,rad*2.6,0,7);g.fill()}
+   g.fillStyle=RC[t];g.strokeStyle='rgba(0,0,0,.7)';g.lineWidth=1.5*u;g.beginPath();g.arc(x,y,rad,0,7);g.fill();g.stroke();
+   if(t!=='o'){g.font=`600 ${Math.round(10.5*u)}px system-ui,sans-serif`;g.lineWidth=3*u;g.strokeStyle='rgba(0,0,0,.85)';g.fillStyle='#fff';const ty=y<20*u?y+rad+11*u:y-rad-4*u;g.strokeText(e.n,x,ty);g.fillText(e.n,x,ty)}}
+  const ya=Math.atan2(-Math.cos(r.yaw),-Math.sin(r.yaw));g.save();g.translate(C,C);g.rotate(ya);g.fillStyle='#5fe07a';g.strokeStyle='#05200c';g.lineWidth=2*u;g.beginPath();g.moveTo(9*u,0);g.lineTo(-6*u,6*u);g.lineTo(-3*u,0);g.lineTo(-6*u,-6*u);g.closePath();g.fill();g.stroke();g.restore()}}
+(function rf(){const d=pages[PAGE];if(d&&d._cv&&!document.hidden)drawRadar(d);requestAnimationFrame(rf)})();
 
 /* ---------- render ---------- */
 function render(p){if(p){DATA=p.bots;SYS=p.sys||SYS;UP=p.up||UP}

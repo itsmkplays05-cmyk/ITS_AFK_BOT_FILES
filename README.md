@@ -1,4 +1,4 @@
-# Its Bot Panel v4.2
+# Its Bot Panel v4.3
 Made by Mayank Keer. Minecraft AFK bot panel (mineflayer) with a sidebar UI. Same files work on Railway, Docker, Render, a VPS, or your PC.
 
 ## Deploy anywhere (no commands to run)
@@ -23,8 +23,14 @@ Each bot has a **Problems** tab next to Console. When something fails (wrong hos
 - Minecraft 26.2 (protocol 776) is not in the published mineflayer yet: it only works if the server has ViaVersion. The panel tells you when the server is newer than the library.
 - Rejoin / reconnect logic is unchanged.
 
-## Controls
-The panel has no manual controls (only Start / Restart / Stop). Everything is set in `bot*.json`: goto point, roaming (random or circle), anti-AFK, auto eat, combat, avoid mobs, sleep, chat replies, auto messages, Discord alerts.
+## Panel
+- **Console**: refreshes every second, coloured by type (ok / warn / error / chat / commands), keeps history in `logs/<bot>-console.log`, has a command box (chat or /command) and a Clear button. The panel polls the server, so it keeps working behind proxies; a red notice appears only if the panel itself cannot be reached and it reconnects by itself.
+- **Radar**: live circle around the bot (range `radarRange` in panel.json) with players (blue, with name), hostile mobs such as zombies (red), animals (yellow) and a list with distance and direction.
+- **Controls**: movement keys, jump / sprint / sneak, attack, use, look at player, respawn, roaming on/off. Click the radar and use W A S D + Space too.
+- **Bot details**: account, server, version, health, food, position, ping, movement, rejoins.
+
+## Config (short)
+`bot1.json` ... `bot3.json`: host, port, username, auth, version, password, joinCommands, roam, radius, centerX/Z, afk, jumpEverySeconds, autoEat, fight, message, rejoin, webhook. `panel.json`: title, password, radarRange.
 
 ## Random roaming
 ON by default, radius 100 blocks around the spawn point (`roam` section). Pauses while you drive the bot manually.
