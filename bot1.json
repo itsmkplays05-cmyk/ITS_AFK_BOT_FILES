@@ -3,8 +3,8 @@
   "enabled": true,
   "autostart": true,
 
-  "host": "",
-  "port": 25565,
+  "host": "ITS-FRIEND-ONLY-SMP.aternos.me",
+  "port": 27984,
   "username": "AFKBot1",
   "version": "",
 
