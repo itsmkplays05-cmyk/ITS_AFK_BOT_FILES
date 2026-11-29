@@ -1,8 +1,8 @@
 // Bot 1 settings. Only these are needed. Save the file, then press Restart on the bot.
 {
   "name": "Bot 1",
-  "host": "",                 // server IP or domain, e.g. "play.example.com" or "play.example.com:25566"
-  "port": 25565,
+  "host": "ITS-FRIEND-ONLY-SMP.aternos.me",                 // server IP or domain, e.g. "play.example.com" or "play.example.com:25566"
+  "port": 37984,
   "username": "AFKBot1",      // offline: bot name   |   microsoft: your account e-mail
   "auth": "offline",          // "offline" (cracked, default)  or  "microsoft" (premium)
   "version": "",              // "" = automatic (recommended), or e.g. "1.21.4" / "26.1"
