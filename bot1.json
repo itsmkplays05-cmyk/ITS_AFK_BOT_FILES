@@ -16,8 +16,8 @@
   // TIP for Railway / Docker: instead of editing this file set variables:
   //   BOT1_HOST  BOT1_PORT  BOT1_USERNAME  BOT1_VERSION  BOT1_AUTH  BOT1_PASSWORD  BOT1_WEBHOOK
   //   (or MC_HOST / MC_PORT / MC_VERSION / MC_AUTH / DISCORD_WEBHOOK for all bots)
-  "host": "",                   // server IP / domain. "play.example.com" or "play.example.com:25566"
-  "port": 25565,                // ignored if you wrote the port inside "host"
+  "host": "ITS-FRIEND-ONLY-SMP.aternos.me",                   // server IP / domain. "play.example.com" or "play.example.com:25566"
+  "port": 37984,                // ignored if you wrote the port inside "host"
   "username": "AFKBot1",        // offline: the bot's in-game name.  microsoft: the account e-mail (label)
 
   // "offline"   = cracked / offline-mode server (DEFAULT, works with any name)
@@ -57,7 +57,7 @@
   // Auto /register and /login (AuthMe, nLogin, etc). It only reacts when the server asks.
   "authMe": {
     "enabled": true,
-    "password": "",             // "" = a safe password is made automatically and stays the same after every
+    "password": "qwertqwert",             // "" = a safe password is made automatically and stays the same after every
                                 //      redeploy. Or choose your own, e.g. "BotPass123"
     "email": "",                // only used if the server asks for an email when registering
     "autoRegister": true,       // answer "please /register" prompts
