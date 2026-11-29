@@ -11,3 +11,7 @@ itspanel start | stop | restart | status | logs | url | password NEW | port N | 
 
 Panel: http://YOUR_VPS_IP:3000   (open the port in your provider firewall)
 Data/bots: /var/lib/itsbotpanel   App: /opt/itsbotpanel
+
+## Railway / cloud hosts
+Set the variable `PANEL_PASSWORD` to choose your login password (it overrides the saved one on every start).
+Mount a volume at `/app/data` (or set `DATA_DIR`) to keep bots between deploys.

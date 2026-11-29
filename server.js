@@ -13,7 +13,8 @@ let auth=rd('auth.json',{});const sess=new Map(),fails={};
 const hp=(p,s)=>crypto.scryptSync(String(p),s,32).toString('hex');
 const setpw=p=>{const salt=crypto.randomBytes(8).toString('hex');auth={salt,hash:hp(p,salt)};wr('auth.json',auth)};
 if(process.argv[2]==='setpw'){setpw(process.argv[3]||'');console.log('password set');process.exit(0)}
-if(!auth.hash){const p=crypto.randomBytes(5).toString('hex');setpw(p);console.log('No password set. Temporary password: '+p+'  (change with: itspanel password NEW)')}
+if(process.env.PANEL_PASSWORD&&process.argv[2]!=='setpw')setpw(process.env.PANEL_PASSWORD);
+else if(!auth.hash){const p=crypto.randomBytes(5).toString('hex');setpw(p);console.log('No password set. Temporary password: '+p+'  (change with: itspanel password NEW)')}
 const okpw=p=>{try{return crypto.timingSafeEqual(Buffer.from(hp(p,auth.salt)),Buffer.from(auth.hash))}catch{return false}};
 const authed=q=>{const m=/ibp=(\w+)/.exec(q.headers.cookie||'');return !!m&&(sess.get(m[1])||0)>Date.now()};
 const rt={},clients=new Set();

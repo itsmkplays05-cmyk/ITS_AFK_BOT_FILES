@@ -34,8 +34,8 @@ node -v >/dev/null || { echo "Node install failed"; exit 1; }
 
 say "[3/5] Fetching panel files from GitHub ($REPO)"
 mkdir -p "$APP" "$DATA"
-SRC="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
-if [ -f "$SRC/server.js" ] && [ -f "$SRC/index.html" ] && [ -z "$FORCE_GITHUB" ]; then
+SRC=""; [ -f "${BASH_SOURCE[0]:-}" ] && SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -n "$SRC" ] && [ "$SRC" != "$APP" ] && [ -f "$SRC/server.js" ] && [ -f "$SRC/index.html" ] && [ -z "$FORCE_GITHUB" ]; then
   cp -f "$SRC"/server.js "$SRC"/index.html "$SRC"/package.json "$APP"/
 else
   T=$(mktemp -d); curl -fsSL --retry 3 "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$T" --strip-components=1
@@ -52,6 +52,45 @@ say "[5/5] Starting service"
 if [ -n "$PASSWORD" ]; then PW_NEW="$PASSWORD"
 elif [ ! -f "$DATA/auth.json" ]; then PW_NEW="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 10)"; fi
 [ -n "$PW_NEW" ] && DATA_DIR=$DATA node "$APP/server.js" setpw "$PW_NEW" >/dev/null
+echo "$PORT" > "$DATA/port"
+SYSD=0; [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && SYSD=1
+echo "$SYSD" > "$DATA/systemd"
+
+# runner used when the VPS has no systemd (containers): auto-restarts the panel
+cat >/usr/local/bin/itspanel-run <<'RUN'
+#!/usr/bin/env bash
+export DATA_DIR=/var/lib/itsbotpanel PORT=$(cat /var/lib/itsbotpanel/port 2>/dev/null || echo 3000)
+L=/var/log/itsbotpanel.log; cd /opt/itsbotpanel
+while true; do
+  [ "$(stat -c%s $L 2>/dev/null || echo 0)" -gt 5000000 ] && : > $L
+  node --max-old-space-size=512 --expose-gc server.js >> $L 2>&1; sleep 3
+done
+RUN
+chmod +x /usr/local/bin/itspanel-run
+
+cat >/usr/local/bin/itspanel <<'CLI'
+#!/usr/bin/env bash
+D=/var/lib/itsbotpanel; A=/opt/itsbotpanel; U=/etc/systemd/system/itsbotpanel.service; L=/var/log/itsbotpanel.log
+. $D/install.env 2>/dev/null; SY=$(cat $D/systemd 2>/dev/null || echo 0); P=$(cat $D/port 2>/dev/null || echo 3000)
+run(){ pgrep -f itspanel-run >/dev/null || { nohup setsid /usr/local/bin/itspanel-run >/dev/null 2>&1 & sleep 2; }; }
+halt(){ pkill -f itspanel-run 2>/dev/null; pkill -f "$A/server.js" 2>/dev/null; pkill -f "node .*server.js" 2>/dev/null; sleep 1; }
+go(){ if [ "$SY" = 1 ]; then systemctl "$1" itsbotpanel; else case "$1" in start) run;; stop) halt;; restart) halt; run;; esac; fi; echo "$1 ok"; }
+case "$1" in
+ start|stop|restart) go $1;;
+ status) if [ "$SY" = 1 ]; then systemctl status itsbotpanel --no-pager | head -12; else pgrep -f "server.js" >/dev/null && echo RUNNING || echo STOPPED; tail -n 5 $L; fi;;
+ logs) if [ "$SY" = 1 ]; then journalctl -u itsbotpanel -f -n 60; else tail -n 60 -f $L; fi;;
+ url) echo "http://$(curl -4 -s --max-time 4 ifconfig.me || hostname -I | cut -d' ' -f1):$P";;
+ password) [ -n "$2" ] || { echo "usage: itspanel password NEWPASS"; exit 1; }; DATA_DIR=$D node $A/server.js setpw "$2" && go restart;;
+ port) [ -n "$2" ] || { echo "usage: itspanel port 3000"; exit 1; }; echo "$2" > $D/port; [ "$SY" = 1 ] && sed -i "s/^Environment=PORT=.*/Environment=PORT=$2/" $U && systemctl daemon-reload; go restart; ufw allow "$2"/tcp >/dev/null 2>&1; echo "port $2";;
+ update) curl -fsSL "https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh" | REPO=$REPO BRANCH=$BRANCH PORT=$P FORCE_GITHUB=1 bash;;
+ reinstall) halt; rm -rf $A/node_modules; curl -fsSL "https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh" | REPO=$REPO BRANCH=$BRANCH PORT=$P FORCE_GITHUB=1 bash;;
+ uninstall) read -p "Delete panel AND all bot data? (yes/no) " x; [ "$x" = yes ] && { halt; [ "$SY" = 1 ] && systemctl disable --now itsbotpanel; rm -rf $A $D $U /usr/local/bin/itspanel /usr/local/bin/itspanel-run; echo removed; };;
+ *) echo "Its Bot Panel - itspanel {start|stop|restart|status|logs|url|password NEW|port N|update|reinstall|uninstall}";;
+esac
+CLI
+chmod +x /usr/local/bin/itspanel
+
+if [ "$SYSD" = 1 ]; then
 cat >/etc/systemd/system/itsbotpanel.service <<UNIT
 [Unit]
 Description=Its Bot Panel
@@ -67,31 +106,17 @@ RestartSec=3
 [Install]
 WantedBy=multi-user.target
 UNIT
-# keep chosen port if re-running without PORT
-cat >/usr/local/bin/itspanel <<'CLI'
-#!/usr/bin/env bash
-D=/var/lib/itsbotpanel; A=/opt/itsbotpanel; U=/etc/systemd/system/itsbotpanel.service; . $D/install.env 2>/dev/null
-port(){ grep -oP 'PORT=\K[0-9]+' $U; }
-case "$1" in
- start|stop|restart) systemctl $1 itsbotpanel && echo "$1 ok";;
- status) systemctl status itsbotpanel --no-pager | head -12;;
- logs) journalctl -u itsbotpanel -f -n 60;;
- url) echo "http://$(curl -4 -s --max-time 4 ifconfig.me || hostname -I | cut -d' ' -f1):$(port)";;
- password) [ -n "$2" ] || { echo "usage: itspanel password NEWPASS"; exit 1; }; DATA_DIR=$D node $A/server.js setpw "$2" && systemctl restart itsbotpanel;;
- port) [ -n "$2" ] || { echo "usage: itspanel port 3000"; exit 1; }; sed -i "s/^Environment=PORT=.*/Environment=PORT=$2/" $U; systemctl daemon-reload; systemctl restart itsbotpanel; ufw allow "$2"/tcp >/dev/null 2>&1; echo "port $2";;
- update) curl -fsSL "https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh" | REPO=$REPO BRANCH=$BRANCH PORT=$(port) FORCE_GITHUB=1 bash;;
- reinstall) systemctl stop itsbotpanel; rm -rf $A/node_modules; curl -fsSL "https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh" | REPO=$REPO BRANCH=$BRANCH PORT=$(port) FORCE_GITHUB=1 bash;;
- uninstall) read -p "Delete panel AND all bot data? (yes/no) " x; [ "$x" = yes ] && { systemctl disable --now itsbotpanel; rm -rf $A $D $U /usr/local/bin/itspanel; echo removed; };;
- *) echo "Its Bot Panel - itspanel {start|stop|restart|status|logs|url|password NEW|port N|update|reinstall|uninstall}";;
-esac
-CLI
-chmod +x /usr/local/bin/itspanel
-systemctl daemon-reload; systemctl enable itsbotpanel >/dev/null 2>&1; systemctl restart itsbotpanel
+  systemctl daemon-reload; systemctl enable itsbotpanel >/dev/null 2>&1; systemctl restart itsbotpanel
+else
+  say "No systemd on this VPS (container) - using built-in auto-restart runner"
+  itspanel restart
+  grep -q itspanel-autostart /root/.bashrc 2>/dev/null || echo 'pgrep -f itspanel-run >/dev/null || itspanel start >/dev/null 2>&1 # itspanel-autostart' >> /root/.bashrc
+fi
 command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active" && ufw allow "$PORT"/tcp >/dev/null 2>&1 || true
-sleep 2; systemctl is-active --quiet itsbotpanel || { echo "Service failed:"; journalctl -u itsbotpanel -n 20 --no-pager; exit 1; }
+sleep 2; pgrep -f "server.js" >/dev/null || { echo "Panel failed to start. Log:"; tail -n 20 /var/log/itsbotpanel.log 2>/dev/null || journalctl -u itsbotpanel -n 20 --no-pager; exit 1; }
 IP=$(curl -4 -s --max-time 4 ifconfig.me || hostname -I | cut -d' ' -f1)
 echo; say "Its Bot Panel is running!"
-echo "   URL:       http://$IP:$PORT"
-if [ -n "$PW_NEW" ]; then echo "   Password:  $PW_NEW   (change it in Settings)"; else echo "   Password:  unchanged"; fi
+echo "   URL:       http://$IP:$PORT   (inside VPS: http://localhost:$PORT)"
+if [ -n "$PW_NEW" ]; then echo "   Password:  $PW_NEW   (change it in Settings)"; else echo "   Password:  unchanged (reset: itspanel password NEW)"; fi
 echo "   Manage:    itspanel help"
-echo "   NOTE: open port $PORT in your VPS provider firewall / security group."
+echo "   NOTE: open port $PORT in your VPS provider firewall / port-forward settings."
