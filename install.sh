@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Its Bot Panel - ONE-command installer / updater for Ubuntu 24.04 | Made by Mayank Keer
 #   From GitHub:   curl -fsSL https://raw.githubusercontent.com/itsmkplays05-cmyk/ITS_AFK_BOT_FILES/main/install.sh | sudo bash
-#   Options (env): PORT=3000  PASSWORD=yourpass  REPO=user/repo  BRANCH=main
+#   Options (env): PORT=3000  REPO=user/repo  BRANCH=main
 set -e
 REPO="${REPO:-itsmkplays05-cmyk/ITS_AFK_BOT_FILES}"; BRANCH="${BRANCH:-main}"
 APP=/opt/itsbotpanel; DATA=/var/lib/itsbotpanel; PORT="${PORT:-3000}"; NODEV=v22.11.0
@@ -36,10 +36,10 @@ say "[3/5] Fetching panel files from GitHub ($REPO)"
 mkdir -p "$APP" "$DATA"
 SRC=""; [ -f "${BASH_SOURCE[0]:-}" ] && SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -n "$SRC" ] && [ "$SRC" != "$APP" ] && [ -f "$SRC/server.js" ] && [ -f "$SRC/index.html" ] && [ -z "$FORCE_GITHUB" ]; then
-  cp -f "$SRC"/server.js "$SRC"/index.html "$SRC"/package.json "$APP"/
+  cp -f "$SRC"/server.js "$SRC"/index.html "$SRC"/package.json "$APP"/; cp -f "$SRC"/bot*.json "$APP"/ 2>/dev/null || true
 else
   T=$(mktemp -d); curl -fsSL --retry 3 "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$T" --strip-components=1
-  cp -f "$T"/server.js "$T"/index.html "$T"/package.json "$APP"/; rm -rf "$T"
+  cp -f "$T"/server.js "$T"/index.html "$T"/package.json "$APP"/; cp -f "$T"/bot*.json "$APP"/ 2>/dev/null || true; rm -rf "$T"
 fi
 printf 'REPO=%s\nBRANCH=%s\n' "$REPO" "$BRANCH" > "$DATA/install.env"
 
@@ -49,9 +49,6 @@ npm install --omit=dev --no-audit --no-fund --no-progress --fetch-retries=5 --fe
 node -e "require('mineflayer')" || { echo "mineflayer failed to install"; exit 1; }
 
 say "[5/5] Starting service"
-if [ -n "$PASSWORD" ]; then PW_NEW="$PASSWORD"
-elif [ ! -f "$DATA/auth.json" ]; then PW_NEW="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 10)"; fi
-[ -n "$PW_NEW" ] && DATA_DIR=$DATA node "$APP/server.js" setpw "$PW_NEW" >/dev/null
 echo "$PORT" > "$DATA/port"
 SYSD=0; [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && SYSD=1
 echo "$SYSD" > "$DATA/systemd"
@@ -80,12 +77,12 @@ case "$1" in
  status) if [ "$SY" = 1 ]; then systemctl status itsbotpanel --no-pager | head -12; else pgrep -f "server.js" >/dev/null && echo RUNNING || echo STOPPED; tail -n 5 $L; fi;;
  logs) if [ "$SY" = 1 ]; then journalctl -u itsbotpanel -f -n 60; else tail -n 60 -f $L; fi;;
  url) echo "http://$(curl -4 -s --max-time 4 ifconfig.me || hostname -I | cut -d' ' -f1):$P";;
- password) [ -n "$2" ] || { echo "usage: itspanel password NEWPASS"; exit 1; }; DATA_DIR=$D node $A/server.js setpw "$2" && go restart;;
+ config) ls $A/bot*.json; echo "edit with: nano $A/bot1.json  then: itspanel restart";;
  port) [ -n "$2" ] || { echo "usage: itspanel port 3000"; exit 1; }; echo "$2" > $D/port; [ "$SY" = 1 ] && sed -i "s/^Environment=PORT=.*/Environment=PORT=$2/" $U && systemctl daemon-reload; go restart; ufw allow "$2"/tcp >/dev/null 2>&1; echo "port $2";;
  update) curl -fsSL "https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh" | REPO=$REPO BRANCH=$BRANCH PORT=$P FORCE_GITHUB=1 bash;;
  reinstall) halt; rm -rf $A/node_modules; curl -fsSL "https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh" | REPO=$REPO BRANCH=$BRANCH PORT=$P FORCE_GITHUB=1 bash;;
  uninstall) read -p "Delete panel AND all bot data? (yes/no) " x; [ "$x" = yes ] && { halt; [ "$SY" = 1 ] && systemctl disable --now itsbotpanel; rm -rf $A $D $U /usr/local/bin/itspanel /usr/local/bin/itspanel-run; echo removed; };;
- *) echo "Its Bot Panel - itspanel {start|stop|restart|status|logs|url|password NEW|port N|update|reinstall|uninstall}";;
+ *) echo "Its Bot Panel - itspanel {start|stop|restart|status|logs|url|config|port N|update|reinstall|uninstall}";;
 esac
 CLI
 chmod +x /usr/local/bin/itspanel
@@ -117,6 +114,6 @@ sleep 2; pgrep -f "server.js" >/dev/null || { echo "Panel failed to start. Log:"
 IP=$(curl -4 -s --max-time 4 ifconfig.me || hostname -I | cut -d' ' -f1)
 echo; say "Its Bot Panel is running!"
 echo "   URL:       http://$IP:$PORT   (inside VPS: http://localhost:$PORT)"
-if [ -n "$PW_NEW" ]; then echo "   Password:  $PW_NEW   (change it in Settings)"; else echo "   Password:  unchanged (reset: itspanel password NEW)"; fi
+echo "   Config:    nano $APP/bot1.json  (IP, port, username, Discord) then: itspanel restart"
 echo "   Manage:    itspanel help"
 echo "   NOTE: open port $PORT in your VPS provider firewall / port-forward settings."

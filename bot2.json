@@ -1,0 +1,33 @@
+{
+  "name": "Bot 2",
+  "enabled": true,
+  "autostart": true,
+
+  "host": "",
+  "port": 25565,
+  "username": "AFKBot2",
+  "version": "",
+
+  "joinCommands": [],
+
+  "afk": {
+    "enabled": true,
+    "minSeconds": 10,
+    "maxSeconds": 30,
+    "forward": true,
+    "jump": true,
+    "forwardMs": 150,
+    "returnBack": true
+  },
+
+  "autoMessage": { "enabled": false, "text": "", "everySeconds": 300 },
+  "reconnect": { "enabled": true, "delaySeconds": 10 },
+
+  "discord": {
+    "webhook": "",
+    "events": {
+      "join": true, "leave": true, "net": true, "rejoin": true, "health": true, "food": true,
+      "attack": true, "mob": true, "player": true, "move": true, "chat": true
+    }
+  }
+}
