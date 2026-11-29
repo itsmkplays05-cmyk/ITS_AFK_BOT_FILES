@@ -1,7 +1,15 @@
 // Its Bot Panel - Made by Mayank Keer
 const http=require('http'),fs=require('fs'),path=require('path'),net=require('net'),crypto=require('crypto');
 let DEPFIX='';
-(function ensureDeps(){for(const m of['mineflayer','mineflayer-pathfinder']){try{require.resolve(m)}catch{
+const MINMF='4.39.0';
+function pkgVer(m){for(const f of[()=>require.resolve(m+'/package.json'),()=>path.join(__dirname,'node_modules',m,'package.json')]){try{return JSON.parse(fs.readFileSync(f(),'utf8')).version}catch{}}return''}
+const verCmp=(a,b)=>{const x=String(a).split('.').map(n=>parseInt(n)||0),y=String(b).split('.').map(n=>parseInt(n)||0);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d}return 0};
+(function ensureDeps(){
+ // an old mineflayer cannot join the newest Minecraft versions (1.21.9+ / 26.x): upgrade it automatically, before it is loaded
+ const mv=pkgVer('mineflayer');if(mv&&verCmp(mv,MINMF)<0){try{console.log('mineflayer '+mv+' is too old for new Minecraft versions - upgrading to ^'+MINMF+' ...');
+  require('child_process').execSync('npm install mineflayer@^'+MINMF+' minecraft-data@latest --omit=dev --no-audit --no-fund --no-progress',{cwd:__dirname,stdio:'inherit',timeout:300000});
+  DEPFIX='mineflayer '+mv+' was too old for new Minecraft versions and was upgraded automatically.'}catch(e){DEPFIX='ERR:Could not upgrade mineflayer '+mv+' ('+String(e.message).slice(0,120)+')'}}
+ for(const m of['mineflayer','mineflayer-pathfinder']){try{require.resolve(m)}catch{
  try{console.log('Missing dependency "'+m+'" - installing automatically...');require('child_process').execSync('npm install --omit=dev --no-audit --no-fund --no-progress',{cwd:__dirname,stdio:'inherit',timeout:300000});DEPFIX='Dependency "'+m+'" was missing and was installed automatically.'}catch(e){DEPFIX='ERR:Could not install "'+m+'" automatically ('+String(e.message).slice(0,120)+')'}break}}})();
 const mineflayer=require('mineflayer'),os=require('os'),dnsP=require('dns').promises;
 process.on('uncaughtException',e=>console.log('uncaught:',e.message));
@@ -19,18 +27,27 @@ function parseJSONC(t){let o='',i=0,q=false;
   o+=c;i++}
  return JSON.parse(o.replace(/,(\s*[}\]])/g,'$1'))}
 // ---------- panel.json (panel-wide settings) ----------
-const PDEF={title:'Its Bot Panel',password:'',passwordSalt:'',ramLimitMB:0,previewRadius:20,previewRefreshMs:1500,maxLogLines:500};
+const PDEF={title:'Its Bot Panel',password:'',passwordSalt:'',ramLimitMB:0,previewRadius:16,previewRefreshMs:1500,maxLogLines:500};
 const isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const merge=(a,b)=>{const o={...a};for(const k in b)o[k]=isO(b[k])&&isO(a[k])?merge(a[k],b[k]):b[k];return o};
 let PCFG=PDEF;function loadPanel(){try{PCFG=merge(PDEF,parseJSONC(fs.readFileSync(path.join(CDIR,'panel.json'),'utf8')))}catch{PCFG=PDEF}}
 loadPanel();const PASS=process.env.PANEL_PASSWORD||String(PCFG.password||'');
 // ---------- per-bot config files: bot1.json, bot2.json, ... ----------
 const DEFAULTS={name:'',enabled:true,autostart:true,host:'',port:25565,username:'',version:'',
- auth:'offline',viewDistance:'tiny',connectTimeoutSeconds:45,hideErrors:true,autoRespawn:true,startDelaySeconds:0,chat:{showInConsole:true,keywords:[]},
+ auth:'offline',viewDistance:'tiny',connectTimeoutSeconds:45,keepAliveTimeoutSeconds:90,hideErrors:false,autoRespawn:true,startDelaySeconds:0,
+ versionAuto:{enabled:true,pingTimeoutMs:6000,tryAllVersions:true,minVersion:'1.8',maxVersion:'',preferred:[]},
+ microsoft:{flow:'',authTitle:'',switchFromOffline:false},
+ chat:{showInConsole:true,saveToFile:false,keywords:[],respond:{enabled:false,replies:['Hi {player}!','I am an AFK bot.'],cooldownSeconds:20,delayMs:1500}},
+ goto:{enabled:false,x:0,y:64,z:0,tolerance:1,timeoutSeconds:60,setRoamCenter:true},
+ autoEat:{enabled:true,startAt:14,preferred:[],avoid:['rotten_flesh','spider_eye','pufferfish','poisonous_potato']},
+ combat:{enabled:false,attackMobs:true,attackPlayers:false,ignorePlayers:[],range:4,cooldownMs:600,equipWeapon:true},
+ avoidMobs:{enabled:false,distance:6},
+ sleep:{enabled:false,searchRadius:24},
+
  joinCommands:[],joinCommandDelayMs:1500,
  authMe:{enabled:true,password:'',email:'',autoRegister:true,autoLogin:true,maxLoginTries:3},
- afk:{enabled:true,minSeconds:10,maxSeconds:30,forward:true,jump:true,forwardMs:150,returnBack:true,lookAround:false,swing:false},
- roam:{enabled:true,radius:100,stepMin:8,stepMax:24,pauseMinSeconds:3,pauseMaxSeconds:12,sprint:false,canDig:false,canPlace:false,parkour:false,avoidWater:true,maxDropDown:3,thinkTimeoutMs:5000,centerX:null,centerZ:null,giveUpSeconds:25},
+ afk:{enabled:true,minSeconds:10,maxSeconds:30,forward:true,jump:true,forwardMs:150,returnBack:true,lookAround:false,lookIntervalSeconds:5,swing:false,sneak:false},
+ roam:{enabled:true,mode:'random',circleRadius:4,circleStepDeg:45,circleDelayMs:1500,radius:100,stepMin:8,stepMax:24,pauseMinSeconds:3,pauseMaxSeconds:12,sprint:false,canDig:false,canPlace:false,parkour:false,avoidWater:true,maxDropDown:3,thinkTimeoutMs:5000,centerX:null,centerZ:null,giveUpSeconds:25},
  autoMessage:{enabled:false,text:'',messages:[],random:false,everySeconds:300},
  reconnect:{enabled:true,delaySeconds:10},
  discord:{webhook:'',username:'Its Bot Panel',avatarUrl:'',mentionUserId:'',playerRadius:32,mobRadius:10,moveThreshold:15,events:{}}};
@@ -90,8 +107,9 @@ const RULES=[
  [/ECONNREFUSED/i,'error','Server refused the connection','The server is offline, still starting, or the port is wrong.','Check "port" (normally 25565) and that the server is running. The bot keeps retrying automatically.'],
  [/ETIMEDOUT|ESOCKETTIMEDOUT|connect timeout|did not answer/i,'error','Connection timed out','The server did not answer. It may be offline, blocking this host\'s IP, or the IP/port is wrong.','Verify host and port. If the server runs on a home PC, port-forward it. The bot keeps retrying automatically.'],
  [/ECONNRESET|EPIPE|socket hang up|read ECONN/i,'warn','Connection was reset','The server closed the connection abruptly (restart, anti-bot filter or a network blip).','No action needed, the bot rejoins automatically.'],
- [/unsupported (protocol|version)|unknown (minecraft )?version|version .* (is )?not supported|no data for version/i,'error','Minecraft version problem','The "version" value is wrong or the server is newer than the bot library supports.','Auto-fix tries automatic version detection. If it still fails, redeploy so the newest mineflayer is installed.','version'],
- [/PartialReadError|Chunk size|Read error for|Unexpected buffer end/i,'warn','Protocol read error','The server sent data this library version cannot fully parse (usually a very new server version or a plugin).','Set "version" to the exact server version, or redeploy to get the latest mineflayer. The bot rejoins automatically.'],
+ [/^socketclosed$|^socket closed$|connection lost|disconnect\.endofstream|end of stream/i,'warn','Connection lost','The server closed the connection without giving a reason (restart, crash, proxy timeout, or the server dropped a client it could not understand).','No action needed, the bot rejoins automatically. If it happens right after joining every time, read the other entries here: the version is the usual cause and the panel tries other versions by itself.'],
+ [/unsupported (protocol|version)|unknown (minecraft )?version|version .* (is )?not supported|no data for version|outdated (client|server)|incompatible (client|version)|invalid protocol|protocol version|multiplayer\.disconnect\.(outdated|incompatible)/i,'error','Minecraft version problem','The "version" value is wrong or the server is newer/older than this client version.','Auto-fix: the panel tries the next compatible version automatically (all versions from 1.8 up to the newest supported one). If every version fails, redeploy so the newest mineflayer is installed.','version'],
+ [/PartialReadError|Chunk size|Read error for|Unexpected buffer end/i,'warn','Protocol read error','The server sent data this library version cannot fully parse (usually a very new server version or a plugin).','Auto-fix: while the bot has not joined yet, the next compatible version is tried. Otherwise no action needed, the bot rejoins automatically.','version'],
  [/not_whitelisted|whitelist/i,'error','Bot is not whitelisted','The server only lets whitelisted players in.','Ask an admin to run:  /whitelist add <bot username>'],
  [/banned|ban_|you are ban/i,'error','Bot is banned','The bot\'s name or IP is banned on this server.','Change "username" in the config or ask an admin to unban it.'],
  [/duplicate_login|already (connected|online|logged|playing)|logged in from another|same name|already on the server/i,'warn','This name is already online','A player (or a previous bot session) with this username is still connected.','Wait a minute (auto-rejoin backs off) or change "username".','slow'],
@@ -107,8 +125,9 @@ const RULES=[
  [/maintenance|restarting|shutting down|server closed|stopping|going down/i,'info','Server is restarting','The server announced a restart or maintenance.','No action needed, the bot rejoins automatically.']];
 function classify(id,text,where){const t=String(text||'');if(!t)return null;const c=cfg(id),r=R(id);
  for(const[re,sev,title,detail,fix,auto]of RULES){if(!re.test(t))continue;let ok=!!auto,d2=detail,f2=fix;
-  if(auto==='version'){if(c&&c.version&&!r.autoVer){r.autoVer=true;ok=true}else{ok=false;f2='The server is newer than this library, or the version is unsupported. Redeploy to install the newest mineflayer, or try another "version".'}}
+  if(auto==='version'){if(r.since){ok=false}else if(nextVersion(id)){ok=true}else{ok=false;f2='Every compatible version was tried. The server is probably newer than the installed mineflayer (it supports up to '+(supportedVers()[0]||'?')+'). Redeploy to install the newest mineflayer, or ask the server owner to enable ViaVersion.'}}
   else if(auto==='slow'){r.fails=(r.fails||0)+2;ok=true}
+  if(title==='Server is premium (online-mode)'&&c&&String(c.auth).toLowerCase()==='offline'&&c.microsoft&&c.microsoft.switchFromOffline&&!r.msSwitched){r.msSwitched=true;r.authOverride='microsoft';ok=true;f2='Auto-fix: switching this bot to Microsoft login (a sign-in link + code appears in the Console).'}
   diag(id,title,sev,title,d2+(where?' ('+where+')':''),f2,ok);return title}
  return null}
 // preflight: checks DNS + TCP before/while connecting so the log says exactly what is wrong
@@ -161,6 +180,7 @@ function preview(id){const r=R(id),bot=r.bot;if(!bot||!bot.entity)return{offline
 // ---------- state for the panel (never includes host/webhook) ----------
 function view(c){const r=R(c.id),b=r.bot,e=b&&b.entity,v={id:c.id,name:c.name,username:c.username,roamOn:!!(c.roam&&c.roam.enabled),file:c.file,err:c.err,enabled:c.enabled,status:c.err&&!r.bot?'config':r.status,logs:r.logs.slice(-150),
  dn:(r.diag||[]).length,dsev:(r.diag||[]).filter(x=>Date.now()-x.t<600000&&x.sev==='error').length,pos:e?fp(e.position):null,roaming:!!r.roaming,roamPaused:!!r.roamPause,ramMB:ramFor(c.id),health:b&&b.health!=null?Math.round(b.health):null,food:b&&b.food!=null?b.food:null,players:0,plist:[],inv:[],nearby:[],slot:b?b.quickBarSlot:0,
+ ver:(b&&b.version)||(r.verSel&&r.verSel!=='auto'?r.verSel:'')||'',srv:r.pg?r.pg.name+(r.pg.online!=null?' · '+r.pg.online+'/'+r.pg.max+' online':''):'',auth:String(r.authOverride||c.auth||'offline'),realName:(b&&b.username)||'',
  up:r.since&&r.status==='online'?Math.floor((Date.now()-r.since)/1000):0,reconnects:r.reconnects,ping:b&&b.player?b.player.ping:null};
  if(b&&b.players){const n=Object.keys(b.players);v.players=n.length;v.plist=n.slice(0,60)}
  if(e){try{v.inv=b.inventory.items().map(i=>({n:i.name,c:i.count,s:i.slot}));
@@ -175,55 +195,134 @@ function afk(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot)return;
  const a=c.afk;
  if(a.enabled){const mn=Math.max(1,+a.minSeconds||10),mx=Math.max(mn,+a.maxSeconds||30),nx=()=>(mn+Math.random()*(mx-mn))*1000;let dir=1;
   const step=()=>{if(r.bot!==bot)return;const live=cfg(id)||c,o=[];if(r.roaming){r.timers.push(setTimeout(step,nx()));return}
-   if(live.afk.lookAround){try{bot.look(Math.random()*Math.PI*2,(Math.random()-.5)*.8,false)}catch{}}if(live.afk.forward!==false)o.push('f');if(live.afk.jump!==false)o.push('j');if(live.afk.swing)o.push('s');
+   if(live.afk.lookAround){try{bot.look(Math.random()*Math.PI*2,(Math.random()-.5)*.8,false)}catch{}}if(live.afk.forward!==false)o.push('f');if(live.afk.jump!==false)o.push('j');if(live.afk.swing)o.push('s');if(live.afk.sneak)o.push('n');
    if(o.length){const x=o[Math.floor(Math.random()*o.length)],ms=Math.max(50,+live.afk.forwardMs||150);
-    if(x==='f'){pulse(bot,dir>0?'forward':'back',ms);if(live.afk.returnBack!==false)dir=-dir}else if(x==='s'){try{bot.swingArm()}catch{}}else pulse(bot,'jump',200)}
+    if(x==='f'){pulse(bot,dir>0?'forward':'back',ms);if(live.afk.returnBack!==false)dir=-dir}else if(x==='s'){try{bot.swingArm()}catch{}}else if(x==='n')pulse(bot,'sneak',700);else pulse(bot,'jump',200)}
    r.timers.push(setTimeout(step,nx()))};
   r.timers.push(setTimeout(step,nx()))}
  const m=c.autoMessage;const pool=()=>{const mm=(cfg(id)||c).autoMessage;const l=(Array.isArray(mm.messages)?mm.messages:[]).map(String).filter(Boolean);if(mm.text)l.unshift(String(mm.text));return l};let mi=0;
  if(m.enabled&&pool().length&&+m.everySeconds>0)r.timers.push(setInterval(()=>{const l=pool(),mm=(cfg(id)||c).autoMessage;if(r.bot&&l.length)r.bot.chat((mm.random?l[Math.floor(Math.random()*l.length)]:l[mi++%l.length]).slice(0,256))},Math.max(5,+m.everySeconds)*1000))}
+function ensurePF(id){const c=cfg(id),r=R(id),bot=r.bot;if(!pathfinderLib||!bot||!c)return false;if(r.pf)return true;const{pathfinder,Movements}=pathfinderLib,o=c.roam||{};
+ try{bot.loadPlugin(pathfinder);const mv=new Movements(bot);mv.canDig=!!o.canDig;mv.allow1by1towers=!!o.canPlace;mv.allowSprinting=!!o.sprint;mv.allowParkour=!!o.parkour;mv.liquidCost=o.avoidWater!==false?100:1;mv.maxDropDown=+o.maxDropDown||3;bot.pathfinder.thinkTimeout=+o.thinkTimeoutMs||5000;if(!o.canPlace)mv.scafoldingBlocks=[];bot.pathfinder.setMovements(mv);r.pf=true;return true}
+ catch(e){log(id,'Pathfinder setup error: '+e.message);return false}}
+// ---------- extra features from the config: go-to point, auto eat, combat, avoid mobs, sleep, look around ----------
+const SWORDS=['netherite_sword','diamond_sword','iron_sword','stone_sword','golden_sword','wooden_sword'];
+function extras(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot)return;const L=()=>cfg(id)||c,alive=()=>r.bot===bot&&bot.entity;
+ const every=(fn,ms)=>r.timers.push(setInterval(()=>{if(alive())try{fn()}catch{}},ms));
+ // go to a fixed point first (settings: goto)
+ const G=c.goto;if(G&&G.enabled&&ensurePF(id)){r.gotoBusy=true;if(G.setRoamCenter!==false)r.home={x:+G.x,z:+G.z};log(id,'Walking to '+G.x+', '+G.y+', '+G.z);
+  const fin=()=>{if(!r.gotoBusy)return;r.gotoBusy=false;clearTimeout(gt);try{bot.removeListener('goal_reached',fin);bot.removeListener('path_stop',fin)}catch{}};
+  const gt=setTimeout(()=>{try{bot.pathfinder.setGoal(null)}catch{}fin()},Math.max(10,+G.timeoutSeconds||60)*1000);r.timers.push(gt);bot.once('goal_reached',fin);bot.once('path_stop',fin);
+  try{bot.pathfinder.setGoal(new pathfinderLib.goals.GoalNear(+G.x,+G.y,+G.z,Math.max(1,+G.tolerance||1)))}catch{fin()}}
+ // auto eat
+ every(()=>{const A=L().autoEat;if(!A||!A.enabled||r.eating||bot.food==null||bot.food>(+A.startAt||14))return;
+  const foods=(bot.registry&&bot.registry.foodsByName)||{},pref=(A.preferred||[]).map(String),bad=new Set((A.avoid||[]).map(String));
+  const it=bot.inventory.items().filter(i=>foods[i.name]&&!bad.has(i.name));if(!it.length)return;
+  it.sort((a,b)=>(pref.includes(b.name)-pref.includes(a.name))||(foods[b.name].foodPoints-foods[a.name].foodPoints));
+  r.eating=true;bot.equip(it[0],'hand').then(()=>{bot.activateItem();return sleep(1900)}).then(()=>{try{bot.deactivateItem()}catch{}}).catch(()=>{}).finally(()=>{r.eating=false})},3000);
+ // combat
+ every(()=>{const K=L().combat;if(!K||!K.enabled||r.eating)return;const ig=(K.ignorePlayers||[]).map(x=>String(x).toLowerCase());
+  const t=near(bot,e=>(K.attackMobs!==false&&HOSTILE.has(e.name))||(K.attackPlayers&&e.type==='player'&&!ig.includes(String(e.username).toLowerCase())),Math.max(2,+K.range||4));if(!t)return;
+  if(Date.now()-(r.lastHit||0)<(+K.cooldownMs||600))return;r.lastHit=Date.now();
+  if(K.equipWeapon!==false){const w=SWORDS.map(n=>bot.inventory.items().find(i=>i.name===n)).find(Boolean);if(w&&(!bot.heldItem||bot.heldItem.name!==w.name))bot.equip(w,'hand').catch(()=>{})}
+  bot.lookAt(t.e.position.offset(0,(t.e.height||1.6)*.8,0),true);bot.attack(t.e)},250);
+ // run away from hostile mobs (only when combat is off)
+ every(()=>{const M=L().avoidMobs,K=L().combat;if(!M||!M.enabled||(K&&K.enabled)||!ensurePF(id)||r.fleeing)return;const d=Math.max(3,+M.distance||6),t=near(bot,e=>HOSTILE.has(e.name),d);if(!t)return;
+  r.fleeing=true;try{bot.pathfinder.setGoal(new pathfinderLib.goals.GoalInvert(new pathfinderLib.goals.GoalFollow(t.e,d+6)),true)}catch{}
+  setTimeout(()=>{r.fleeing=false;try{bot.pathfinder.setGoal(null)}catch{}},2500)},1000);
+ // sleep in a nearby bed at night
+ every(()=>{const S=L().sleep;if(!S||!S.enabled||r.sleeping||bot.isSleeping)return;const tm=bot.time&&bot.time.timeOfDay;if(tm==null||tm<12542||tm>23458)return;
+  const bed=bot.findBlock({matching:b=>bot.isABed(b),maxDistance:Math.max(4,+S.searchRadius||24)});if(!bed)return;r.sleeping=true;
+  (async()=>{try{if(bot.entity.position.distanceTo(bed.position)>3&&ensurePF(id)){bot.pathfinder.setGoal(new pathfinderLib.goals.GoalNear(bed.position.x,bed.position.y,bed.position.z,2));await sleep(8000);bot.pathfinder.setGoal(null)}await bot.sleep(bed);log(id,'Sleeping in a bed')}catch(e){log(id,'Sleep: '+e.message)}finally{setTimeout(()=>{r.sleeping=false},30000)}})()},5000);
+ // look around on its own timer
+ every(()=>{const a=L().afk;if(!a||!a.enabled||!a.lookAround||r.roaming||r.fleeing)return;bot.look(Math.random()*Math.PI*2,(Math.random()-.5)*.8,false)},Math.max(1,+c.afk.lookIntervalSeconds||5)*1000)}
 // ---------- random roaming inside a radius (default 100 blocks) ----------
 function roam(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot||!c.roam.enabled)return;
  if(!pathfinderLib){log(id,'Roam: mineflayer-pathfinder missing, run npm install');return}
- const {pathfinder,Movements,goals}=pathfinderLib;
- try{bot.loadPlugin(pathfinder);const mv=new Movements(bot);mv.canDig=!!c.roam.canDig;mv.allow1by1towers=!!c.roam.canPlace;mv.allowSprinting=!!c.roam.sprint;mv.allowParkour=!!c.roam.parkour;mv.liquidCost=c.roam.avoidWater!==false?100:1;mv.maxDropDown=+c.roam.maxDropDown||3;bot.pathfinder.thinkTimeout=+c.roam.thinkTimeoutMs||5000;if(!c.roam.canPlace)mv.scafoldingBlocks=[];bot.pathfinder.setMovements(mv)}catch(e){log(id,'Roam setup error: '+e.message);return}
+ if(!ensurePF(id))return;const goals=pathfinderLib.goals;
  const hp=bot.entity.position;r.home={x:c.roam.centerX!=null?+c.roam.centerX:hp.x,z:c.roam.centerZ!=null?+c.roam.centerZ:hp.z};
  log(id,'Roam on: radius '+c.roam.radius+' around '+Math.round(r.home.x)+', '+Math.round(r.home.z));
  const rnd=(a,b)=>a+Math.random()*(b-a);
  const next=()=>{if(r.bot!==bot||!bot.entity)return;const L=cfg(id)||c,o=L.roam;if(!o.enabled){r.roaming=false;return}
-  if(r.roamPause||Date.now()<(r.manualUntil||0)){r.timers.push(setTimeout(next,3000));return}
+  if(r.roamPause||r.gotoBusy||r.sleeping||r.fleeing||r.eating||Date.now()<(r.manualUntil||0)){r.timers.push(setTimeout(next,r.gotoBusy||r.eating?1500:3000));return}
   const R0=Math.max(5,+o.radius||100),lo=Math.max(2,+o.stepMin||8),hi=Math.max(lo,+o.stepMax||24),me=bot.entity.position;
-  let tx,tz;for(let i=0;i<12;i++){const a=Math.random()*Math.PI*2,d=rnd(lo,hi);tx=me.x+Math.cos(a)*d;tz=me.z+Math.sin(a)*d;
+  const circ=o.mode==='circle';let tx,tz;if(circ){r.ang=(r.ang||0)+((+o.circleStepDeg||45)*Math.PI/180);const cr=Math.max(2,+o.circleRadius||4);tx=r.home.x+Math.cos(r.ang)*cr;tz=r.home.z+Math.sin(r.ang)*cr}else for(let i=0;i<12;i++){const a=Math.random()*Math.PI*2,d=rnd(lo,hi);tx=me.x+Math.cos(a)*d;tz=me.z+Math.sin(a)*d;
    if(Math.hypot(tx-r.home.x,tz-r.home.z)<=R0)break;if(i===11){tx=r.home.x+rnd(-R0/3,R0/3);tz=r.home.z+rnd(-R0/3,R0/3)}}
   r.roaming=true;let done=false;
   const fin=()=>{if(done)return;done=true;clearTimeout(gu);try{bot.removeListener('goal_reached',fin);bot.removeListener('path_stop',fin)}catch{}r.roaming=false;
-   const w=rnd(Math.max(0,+o.pauseMinSeconds||3),Math.max(+o.pauseMinSeconds||3,+o.pauseMaxSeconds||12))*1000;r.timers.push(setTimeout(next,w))};
+   const w=circ?Math.max(200,+o.circleDelayMs||1500):rnd(Math.max(0,+o.pauseMinSeconds||3),Math.max(+o.pauseMinSeconds||3,+o.pauseMaxSeconds||12))*1000;r.timers.push(setTimeout(next,w))};
   const gu=setTimeout(()=>{try{bot.pathfinder.setGoal(null)}catch{}fin()},Math.max(8,+o.giveUpSeconds||25)*1000);
   bot.once('goal_reached',fin);bot.once('path_stop',fin);r.timers.push(gu);
-  try{bot.pathfinder.setGoal(new goals.GoalNearXZ(tx,tz,2))}catch(e){fin()}};
+  try{bot.pathfinder.setGoal(circ?new goals.GoalNearXZ(tx,tz,1):new goals.GoalNearXZ(tx,tz,2))}catch(e){fin()}};
  r.timers.push(setTimeout(next,4000))}
+// ---------- Minecraft version detection (1.8 ... newest supported by the installed mineflayer) ----------
+let MCD=null;try{MCD=require('minecraft-data')}catch{}
+function supportedVers(){const out=[];if(!MCD)return out;
+ try{const known=MCD.versionsByMinecraftVersion.pc;for(const x of MCD.versions.pc){const v=x.minecraftVersion;if(x.releaseType==='release'&&/^\d+\.\d+(\.\d+)?$/.test(v)&&known[v]&&!out.includes(v))out.push(v)}}catch{}
+ try{for(const v of(MCD.supportedVersions.pc||[]))if(!out.includes(v)&&/^\d+\.\d+(\.\d+)?$/.test(v))out.push(v)}catch{}
+ return out.sort((a,b)=>verCmp(b,a))}
+const vint=n=>{try{const x=MCD.versionsByMinecraftVersion.pc[n];return x&&x.version}catch{}return 0};
+const vi=n=>{const b=[];do{let t=n&127;n>>>=7;if(n)t|=128;b.push(t)}while(n);return Buffer.from(b)};
+const vs=t=>{const b=Buffer.from(t,'utf8');return Buffer.concat([vi(b.length),b])};
+async function resolveTarget(host,port){let h=host,p=port;if(!net.isIP(h)&&port===25565){try{const a=await dnsP.resolveSrv('_minecraft._tcp.'+host);if(a&&a[0]){h=a[0].name;p=a[0].port}}catch{}}return{h,p}}
+// Server List Ping: asks the server which version it runs (same thing the Minecraft server list does)
+function slp(host,t,proto,timeout){return new Promise(res=>{let done=false,buf=Buffer.alloc(0);const s=net.connect({host:t.h,port:t.p});
+ const fin=v=>{if(done)return;done=true;try{s.destroy()}catch{}res(v)};s.setTimeout(timeout,()=>fin(null));s.on('error',()=>fin(null));
+ s.on('connect',()=>{const hs=Buffer.concat([vi(0),vi(proto),vs(host),Buffer.from([(t.p>>8)&255,t.p&255]),vi(1)]);s.write(Buffer.concat([vi(hs.length),hs]));s.write(Buffer.from([1,0]))});
+ s.on('data',d=>{buf=Buffer.concat([buf,d]);let o=0;const rv=()=>{let n=0,sh=0,b;do{if(o>=buf.length)return-1;b=buf[o++];n|=(b&127)<<sh;sh+=7}while(b&128);return n};
+  const len=rv();if(len<0||buf.length<o+len)return;if(rv()!==0)return fin(null);const sl=rv();if(sl<0||buf.length<o+sl)return;
+  try{const j=JSON.parse(buf.slice(o,o+sl).toString('utf8'));fin(j)}catch{fin(null)}})})}
+async function pingServer(host,t,timeout){const l=supportedVers(),proto=(l[0]&&vint(l[0]))||767;let j=await slp(host,t,proto,timeout);if(!j)j=await slp(host,t,proto,timeout);
+ if(!j||!j.version)return null;const mo=typeof j.description==='string'?j.description:(j.description&&(j.description.text||(j.description.extra||[]).map(x=>x.text).join('')))||'';
+ return{name:String(j.version.name||''),protocol:+j.version.protocol||0,online:j.players?j.players.online:null,max:j.players?j.players.max:null,motd:String(mo).replace(/§./g,'').slice(0,80)}}
+function versionCandidates(c,pg,r){const V=c.versionAuto||{},all=supportedVers().filter(v=>verCmp(v,V.minVersion||'1.8')>=0&&(!V.maxVersion||verCmp(v,V.maxVersion)<=0)),out=[],add=v=>{if(v&&all.includes(v)&&!out.includes(v))out.push(v)};
+ if(pg){if(pg.protocol>0&&pg.protocol<0x40000000){try{MCD.versions.pc.filter(x=>x.version===pg.protocol&&x.releaseType==='release').map(x=>x.minecraftVersion).sort((a,b)=>verCmp(b,a)).forEach(add)}catch{}}
+  const nums=String(pg.name||'').match(/\d+\.\d+(?:\.\d+)?/g)||[];
+  for(const x of nums.slice().reverse()){if(all.includes(x)){add(x);continue}const mm=x.split('.').slice(0,2).join('.');add(all.find(a=>a.startsWith(x+'.'))||all.find(a=>verCmp(a,x)<=0&&a.split('.').slice(0,2).join('.')===mm))}}
+ add(r&&r.lastGood);(Array.isArray(V.preferred)?V.preferred:[]).forEach(v=>add(String(v)));
+ if(V.tryAllVersions!==false){const ref=out.length?all.indexOf(out[0]):0;all.filter(v=>!out.includes(v)).sort((x,y)=>Math.abs(all.indexOf(x)-ref)-Math.abs(all.indexOf(y)-ref)).forEach(add)}else add(all[0]);return out}
+async function resolveVersion(id,c,r){const fixed=String(c.version||'').trim();
+ if(r.forceVer)return r.forceVer;
+ if(fixed&&!/^auto$/i.test(fixed)&&!r.autoVer)return fixed;
+ const V=c.versionAuto||{};if(V.enabled===false||!MCD)return'';
+ const t=await resolveTarget(c.host,c.port),pg=await pingServer(c.host,t,Math.max(1500,+V.pingTimeoutMs||6000));r.pg=pg;
+ const l=versionCandidates(c,pg,r);r.vlist=l;const top=supportedVers()[0];
+ if(pg){const nm=(String(pg.name).match(/\d+\.\d+(?:\.\d+)?/g)||[]).pop();
+  if(nm&&top&&verCmp(nm,top)>0)diag(id,'newer','warn','Server is newer than the installed library','The server runs '+nm+' but the installed mineflayer supports up to '+top+'.','Redeploy so the newest mineflayer is installed (the panel upgrades it automatically on start). Until the library supports it, the bot tries '+top+', which works only if the server has ViaVersion.',false)}
+ const v=(!pg&&!r.lastGood&&!r.verIdx)?'':(l[Math.min(r.verIdx||0,Math.max(0,l.length-1))]||'');
+ log(id,pg?'Server reports \"'+pg.name+'\" (protocol '+pg.protocol+(pg.online!=null?', '+pg.online+'/'+pg.max+' players':'')+') -> using version '+(v||'auto'):'Server did not answer the status ping, '+(v?'trying version '+v:'using automatic version detection'));
+ return v}
+// next version to try after a version failure (called by the diagnosis engine)
+function nextVersion(id){const r=R(id);r.autoVer=true;if(r.forceVer){r.forceVer='';return true}const l=r.vlist||[],i=(r.verIdx||0)+1;if(i<l.length){r.verIdx=i;return true}r.verIdx=0;return false}
+// "Outdated client! Please use 1.21.4" style kick messages: use the version the server names
+function verHint(id,t){const r=R(id);if(!MCD||!/outdated|incompatible|unsupported|please use|requires|only (supports|allows)|use (minecraft|version)|protocol/i.test(t))return;
+ const m=String(t).match(/\d+\.\d+(?:\.\d+)?/g);if(!m)return;const all=supportedVers();
+ for(const x of m.reverse()){const v=all.includes(x)?x:all.find(a=>a.startsWith(x+'.'));if(v){r.forceVer=v;r.autoVer=true;diag(id,'verhint','info','Server asked for Minecraft '+x,'The kick message names version '+x+'.','Auto-fix: the next join uses version '+v+'.',true);return}}}
 function start(id,manual){loadAll();const c=cfg(id),r=R(id);if(!c)return;if(manual)r.fails=0;
  if(!c.enabled){log(id,'Disabled in '+c.file+' ("enabled": false)');r.status='stopped';return}
  if(c.err){log(id,c.err);r.status='config';r.want=false;diag(id,'cfg','error','Config needs attention',c.err,'Edit '+c.file+' (or set the BOT'+(id.replace(/\D/g,'')||'1')+'_HOST / BOT'+(id.replace(/\D/g,'')||'1')+'_USERNAME variables), then press Reload configs.',false);return}
- r.want=true;if(r.bot)return;r.status='connecting';r.lastKick='';r.ready=false;r.t0=Date.now();
- const au=String(c.auth||'offline').toLowerCase();
+ r.want=true;if(r.bot||r.starting)return;r.status='connecting';r.lastKick='';r.ready=false;r.starting=true;
+ resolveVersion(id,c,r).then(v=>{r.starting=false;if(r.want&&!r.bot)launch(id,v)}).catch(e=>{r.starting=false;log(id,'Version check failed: '+e.message);if(r.want&&!r.bot)launch(id,'')})}
+function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.pf=false;r.sleeping=false;r.eating=false;r.fleeing=false;r.gotoBusy=false;r.verSel=ver||'auto';
+ const au=String(r.authOverride||c.auth||'offline').toLowerCase();
  // FIX: mineflayer defaults to online (Microsoft/Mojang) login when "auth" is missing, which makes cracked/offline bots fail to join.
  let un=c.username.trim();if(au==='offline'){const sn=safeName(un);if(sn!==un){diag(id,'uname','warn','Username was invalid','"'+un+'" is not allowed in Minecraft (3-16 letters, numbers, underscore).','Auto-fix: using "'+sn+'" instead. Change "username" in the config to remove this notice.',true);un=sn}}
- const o={host:c.host,port:c.port,username:un,auth:au,viewDistance:['tiny','short','normal','far'].includes(c.viewDistance)?c.viewDistance:'tiny',checkTimeoutInterval:60000,hideErrors:c.hideErrors!==false,respawn:c.autoRespawn!==false};
- if(c.version&&!r.autoVer)o.version=String(c.version);else if(c.version&&r.autoVer)log(id,'Version "'+c.version+'" ignored by auto-fix, detecting version automatically');
+ const o={host:c.host,port:c.port,username:un,auth:au,viewDistance:['tiny','short','normal','far'].includes(c.viewDistance)?c.viewDistance:'tiny',checkTimeoutInterval:Math.max(30,+c.keepAliveTimeoutSeconds||90)*1000,hideErrors:c.hideErrors!==false,respawn:c.autoRespawn!==false};
+ if(ver)o.version=ver;
  if(au==='microsoft'){o.profilesFolder=path.join(DDIR,'auth-cache',id);try{fs.mkdirSync(o.profilesFolder,{recursive:true})}catch{}
+  if(c.microsoft&&c.microsoft.authTitle)o.authTitle=String(c.microsoft.authTitle);if(c.microsoft&&c.microsoft.flow)o.flow=String(c.microsoft.flow);
   o.onMsaCode=d=>{diag(id,'msa','info','Microsoft sign-in needed','Open '+d.verification_uri+' and enter code '+d.user_code,'Sign in with the Minecraft account, the bot joins automatically afterwards.',false);log(id,'MICROSOFT LOGIN: open '+d.verification_uri+' and enter code '+d.user_code);notify(id,'join','🔑 Microsoft login needed: '+d.verification_uri+'  code **'+d.user_code+'**',0xfaa61a)}}
  let bot;try{bot=mineflayer.createBot(o)}catch(e){log(id,'Error: '+e.message);if(!classify(id,e.message,'while creating the bot'))diag(id,'create','error','Bot could not be created',e.message,'Check the config values (host, port, version, auth).',false);
   if(c.reconnect.enabled){r.status='reconnecting';r.fails=(r.fails||0)+1;const d=Math.max(10,+c.reconnect.delaySeconds||10)+Math.min(r.fails*5,110);log(id,'Retrying in '+d+'s');setTimeout(()=>{if(r.want&&!r.bot)start(id)},d*1000)}else{r.status='stopped';r.want=false}return}
  preflight(id,c.host,c.port).catch(()=>{});
  bot.on('end',reason=>{classify(id,String(reason||''),'disconnect reason');setTimeout(()=>{if((r.fails||0)>=3)diag(id,'loop','warn','Bot keeps getting disconnected','It disconnected '+r.fails+' times within seconds of joining.','Read the other entries here for the reason. The reconnect delay grows automatically to avoid being throttled.',true)},80)});
- r.bot=bot;log(id,'Connecting to '+c.host+':'+c.port+' ('+au+' auth'+(c.version?', v'+c.version:', auto version')+')');
+ r.bot=bot;log(id,'Connecting to '+c.host+':'+c.port+' ('+au+' auth'+(ver?', v'+ver:', auto version')+')');
  const ct=setTimeout(()=>{if(r.bot===bot&&r.status!=='online'){log(id,'Connect timeout - server did not answer in '+(+c.connectTimeoutSeconds||45)+'s');classify(id,'connect timeout','login took too long');try{bot.end()}catch{}}},Math.max(10,+c.connectTimeoutSeconds||45)*1000);r.timers.push(ct);
  bot.once('login',()=>{r.status='online';log(id,'Logged in')});
- bot.once('spawn',()=>{r.since=Date.now();
+ bot.once('spawn',()=>{r.since=Date.now();r.lastGood=bot.version||ver||r.lastGood;r.forceVer='';r.verIdx=0;log(id,'Joined with Minecraft version '+(bot.version||ver||'?'));
   notify(id,r.wasDown?'rejoin':'join',r.wasDown?'🔁 Rejoined the server':'✅ Joined the server',0x43b581);r.wasDown=false;
   (Array.isArray(c.joinCommands)?c.joinCommands:String(c.joinCommands).split('\n')).map(s=>String(s).trim()).filter(Boolean).forEach((m,i)=>setTimeout(()=>r.bot===bot&&bot.chat(m),(+c.joinCommandDelayMs||1500)*(i+1)));
-  afk(id);roam(id);setTimeout(()=>r.ready=true,6000);
+  afk(id);roam(id);extras(id);setTimeout(()=>r.ready=true,6000);
   r.timers.push(setInterval(()=>{if(!bot.entity)return;const me=bot.entity.position;
    for(const e of Object.values(bot.entities)){if(e===bot.entity)continue;const d=e.position.distanceTo(me);
     if(e.type==='player'&&d<(+c.discord.playerRadius||32))notify(id,'player',`👤 **${e.username}** nearby, ${d.toFixed(0)}m away at ${fp(e.position)}`,0x5865f2,120,e.username);
@@ -236,9 +335,10 @@ function start(id,manual){loadAll();const c=cfg(id),r=R(id);if(!c)return;if(manu
   notify(id,'attack',`⚔️ Bot took damage${a?' — likely from **'+(a.e.username||a.e.name)+'**':''} (HP ${Math.round(bot.health)})`,0xf04747,10)});
  bot.on('playerJoined',p=>{if(r.ready&&p.username!==bot.username)notify(id,'player','➕ **'+p.username+'** joined the server',0x43b581,0,'j'+p.username)});
  bot.on('playerLeft',p=>{if(r.ready)notify(id,'player','➖ **'+p.username+'** left the server',0x747f8d,0,'l'+p.username)});
- bot.on('chat',(u,m)=>{const kw=((cfg(id)||c).chat||{}).keywords||[];if(u!==bot.username&&(m.toLowerCase().includes(bot.username.toLowerCase())||kw.some(k=>k&&m.toLowerCase().includes(String(k).toLowerCase()))))notify(id,'chat',`💬 **${u}**: ${m}`)});
+ bot.on('chat',(u,m)=>{const RS=((cfg(id)||c).chat||{}).respond;if(RS&&RS.enabled&&u!==bot.username&&m.toLowerCase().includes(bot.username.toLowerCase())&&Date.now()-(r.lastReply||0)>(+RS.cooldownSeconds||20)*1000){const rl=(Array.isArray(RS.replies)?RS.replies:[]).filter(Boolean);if(rl.length){r.lastReply=Date.now();setTimeout(()=>r.bot===bot&&bot.chat(String(rl[Math.floor(Math.random()*rl.length)]).replace(/\{player\}/g,u).slice(0,256)),+RS.delayMs||1500)}}
+  const kw=((cfg(id)||c).chat||{}).keywords||[];if(u!==bot.username&&(m.toLowerCase().includes(bot.username.toLowerCase())||kw.some(k=>k&&m.toLowerCase().includes(String(k).toLowerCase()))))notify(id,'chat',`💬 **${u}**: ${m}`)});
  r.au={reg:0,log:0,t:0,single:false};
- bot.on('messagestr',m=>{const L=cfg(id)||c;if((L.chat||{}).showInConsole!==false)log(id,m);const A=L.authMe,t=String(m).toLowerCase();if(!A||!A.enabled)return;const pw=authPass(L),a=r.au,now=Date.now();
+ bot.on('messagestr',m=>{const L=cfg(id)||c;if((L.chat||{}).showInConsole!==false)log(id,m);if((L.chat||{}).saveToFile){try{fs.mkdirSync(DLOG,{recursive:true});fs.appendFileSync(path.join(DLOG,id+'-chat.log'),new Date().toISOString()+'  '+m+'\n')}catch{}}const A=L.authMe,t=String(m).toLowerCase();if(!A||!A.enabled)return;const pw=authPass(L),a=r.au,now=Date.now();
   if(/wrong password|incorrect password|invalid password|password is incorrect|bad password/.test(t)){diag(id,'authpw','error','Login password was rejected','The server says the password is wrong for this account (it may have been registered earlier with another password).','Set "authMe.password" (or the BOT_PASSWORD variable) to the real password, or ask an admin to /unregister the bot.',false);return}
   if(/email|e-mail/.test(t)&&/\/(register|reg)/.test(t)&&!A.email&&/<[^>]*mail|mail>|\[.*mail/.test(t)){diag(id,'authmail','warn','Server asks for an email on register','The register command needs an email address.','Set "authMe.email" in the bot config.',false)}
   if(now-a.t<2500)return;
@@ -247,7 +347,7 @@ function start(id,manual){loadAll();const c=cfg(id),r=R(id);if(!c)return;if(manu
    const cmd='/register '+pw+(a.single?'':' '+pw)+(A.email&&/mail/.test(t)?' '+A.email:'');setTimeout(()=>r.bot===bot&&bot.chat(cmd),900);log(id,'[auth] sending /register');return}
   if(A.autoLogin&&/\/(login|l)\b|please log\s?in|must log\s?in|please authenticate|you are not logged in|already registered/.test(t)&&a.log<(+A.maxLoginTries||3)){a.log++;a.t=now;setTimeout(()=>r.bot===bot&&bot.chat('/login '+pw),900);log(id,'[auth] sending /login')}
   if(/successfully (logged|registered)|logged in successfully|login successful|welcome back|registered successfully|successful (login|registration)/.test(t)){a.log=0;a.reg=0}});
- bot.on('kicked',x=>{r.lastKick=typeof x==='string'?x:JSON.stringify(x);log(id,'Kicked: '+r.lastKick);if(!classify(id,r.lastKick,'kick message'))diag(id,'kick','warn','Bot was kicked by the server','The server gave this reason: '+r.lastKick.replace(/[{}"\\]/g,' ').replace(/\s+/g,' ').slice(0,220),'Read the reason above. The bot rejoins automatically.',false)});
+ bot.on('kicked',x=>{r.lastKick=typeof x==='string'?x:JSON.stringify(x);log(id,'Kicked: '+r.lastKick);verHint(id,r.lastKick);if(!classify(id,r.lastKick,'kick message'))diag(id,'kick','warn','Bot was kicked by the server','The server gave this reason: '+r.lastKick.replace(/[{}"\\]/g,' ').replace(/\s+/g,' ').slice(0,220),'Read the reason above. The bot rejoins automatically.',false)});
  bot.on('error',e=>{log(id,'Error: '+e.message);if(!classify(id,(e.code||'')+' '+e.message,'error'))diag(id,'err:'+String(e.message).slice(0,40),'warn','Unexpected error',e.message,'Usually harmless; the bot rejoins automatically. If it repeats, send this log to the developer.',false)});
  bot.on('end',()=>{clr(r);r.bot=null;r.since=0;const cc=cfg(id)||c,lived=Date.now()-(r.t0||0);
   if(r.want)notify(id,'leave','🔴 Disconnected'+(r.lastKick?': '+r.lastKick.slice(0,300):''),0xf04747);
@@ -284,7 +384,7 @@ http.createServer(async(q,s)=>{
   fails[ip]={n:f.n+1,t:Date.now()};return json({error:'Wrong password'},401)}
  if(u==='/health')return json({ok:1,up:Math.floor((Date.now()-T0)/1000)});
  if(!authed(q))return json({error:'auth'},401);
- if(u==='/api/events'){s.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','X-Accel-Buffering':'no'});clients.add(s);q.on('close',()=>clients.delete(s));return}
+ if(u==='/api/events'){s.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});s.write('retry: 2000\n: connected\n\n');clients.add(s);q.on('close',()=>clients.delete(s));return}
  if(u==='/api/bots'&&q.method==='GET')return json(cfgs.map(view));
  let dm=u.match(/^\/api\/bots\/([\w-]+)\/diag$/);if(dm&&q.method==='GET')return json({list:(R(dm[1]).diag||[]).slice(-60).reverse()});
  let pm=u.match(/^\/api\/bots\/([\w-]+)\/preview$/);if(pm&&q.method==='GET'){if(!cfg(pm[1]))return json({error:'no bot'},404);return json(preview(pm[1]))}

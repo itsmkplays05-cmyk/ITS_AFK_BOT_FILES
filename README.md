@@ -1,4 +1,4 @@
-# Its Bot Panel v4.1
+# Its Bot Panel v4.2
 Made by Mayank Keer. Minecraft AFK bot panel (mineflayer) with a sidebar UI. Same files work on Railway, Docker, Render, a VPS, or your PC.
 
 ## Deploy anywhere (no commands to run)
@@ -16,8 +16,15 @@ Each bot has a **Problems** tab next to Console. When something fails (wrong hos
 ## Login / register
 `authMe` is ON by default and only reacts when the server asks. A stable password is generated automatically (same after every redeploy); set `authMe.password` or `BOT1_PASSWORD` to choose your own, and `passwordSalt` in `panel.json` to make the generated ones private. Handles `/register pw pw`, `/register pw`, email prompts, `/login`, wrong-password detection.
 
-## Join fix
-Offline auth is the default (`"auth": "offline"`); use `"microsoft"` for premium accounts (sign-in link + code appear in the Problems tab and Console). mineflayer `^4.35`. `"host": "ip:port"` works. Unsupported versions fall back to auto-detect.
+## Join fix (v4.2)
+- **Automatic version**: before joining, the panel asks the server which Minecraft version it runs and joins with exactly that one. Every release from 1.8 up to the newest the installed mineflayer supports (1.21.11, 26.1, 26.1.x ...). If a join fails because of the version, the next closest versions are tried by itself; kick messages like "Outdated client! Please use 1.21.4" are read and followed.
+- **Always a recent library**: `package.json` needs mineflayer ^4.39. If an older one is installed the panel upgrades it at start.
+- Offline (cracked) is the default; `"auth": "microsoft"` joins with a real account (sign-in link + code in Console / Problems tab). Set `microsoft.switchFromOffline: true` to switch automatically when a server turns out to be premium.
+- Minecraft 26.2 (protocol 776) is not in the published mineflayer yet: it only works if the server has ViaVersion. The panel tells you when the server is newer than the library.
+- Rejoin / reconnect logic is unchanged.
+
+## Controls
+The panel has no manual controls (only Start / Restart / Stop). Everything is set in `bot*.json`: goto point, roaming (random or circle), anti-AFK, auto eat, combat, avoid mobs, sleep, chat replies, auto messages, Discord alerts.
 
 ## Random roaming
 ON by default, radius 100 blocks around the spawn point (`roam` section). Pauses while you drive the bot manually.

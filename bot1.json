@@ -1,29 +1,53 @@
 // ======================================================================
-//  bot1.json  -  settings for this bot.   (Made by Mayank Keer)
+//  bot1.json  -  ALL settings for this bot.   (Its Bot Panel v4.2 - Made by Mayank Keer)
 //  Lines starting with // are comments, you can edit or delete them.
-//  After editing: press "Reload configs" in the panel (auto-reloads every
-//  5 seconds), then Restart the bot. true / false must be lowercase.
+//  After editing: the panel reloads files every 5 s. Restart the bot to apply
+//  connection changes. true / false must be lowercase.
+//  The panel itself has no manual controls: everything is controlled from here.
 // ======================================================================
 {
   // ---------- 1. BASIC ----------
-  "name": "Bot 1",            // name shown in the panel
+  "name": "Bot 1",              // name shown in the panel
   "enabled": true,              // false = this bot is ignored completely
   "autostart": true,            // start automatically when the panel starts
   "startDelaySeconds": 0,       // extra wait before this bot auto-starts (bots already start 3 s apart)
 
   // ---------- 2. SERVER CONNECTION (fill host + username at minimum) ----------
-  // TIP for Railway / Docker / any host: instead of editing this file you can set variables:
+  // TIP for Railway / Docker: instead of editing this file set variables:
   //   BOT1_HOST  BOT1_PORT  BOT1_USERNAME  BOT1_VERSION  BOT1_AUTH  BOT1_PASSWORD  BOT1_WEBHOOK
-  //   (or MC_HOST / MC_PORT / MC_VERSION / DISCORD_WEBHOOK for all bots)
-  "host": "ITS-FRIEND-ONLY-SMP.aternos.me",                   // server IP / domain. "play.example.com" or "play.example.com:25566"
-  "port": 37984,                // ignored if you wrote the port inside "host"
-  "username": "AFKBot1",       // bot's in-game name
-  "version": "",                // "" = auto detect. Or text like "1.20.4" / "1.21.1" (keep the quotes!)
-  "auth": "offline",            // "offline" = cracked/offline server (default)   "microsoft" = real premium account
-                                // (microsoft: a login link + code appears in the Console on first start)
+  //   (or MC_HOST / MC_PORT / MC_VERSION / MC_AUTH / DISCORD_WEBHOOK for all bots)
+  "host": "",                   // server IP / domain. "play.example.com" or "play.example.com:25566"
+  "port": 25565,                // ignored if you wrote the port inside "host"
+  "username": "AFKBot1",        // offline: the bot's in-game name.  microsoft: the account e-mail (label)
+
+  // "offline"   = cracked / offline-mode server (DEFAULT, works with any name)
+  // "microsoft" = real premium account: a sign-in link + code appears in the Console / Problems tab on first start,
+  //               the login is remembered afterwards (folder auth-cache/)
+  "auth": "offline",
+
+  // Minecraft version.  "" or "auto" = AUTOMATIC (recommended): the panel asks the server which version it runs and
+  // joins with exactly that one. Supported: every release from 1.8 up to the newest the installed mineflayer knows
+  // (1.21.11, 26.1, 26.1.x ...). Or force one, e.g. "1.21.4" / "26.1" (keep the quotes!)
+  "version": "",
+  "versionAuto": {
+    "enabled": true,            // ask the server for its version before joining
+    "pingTimeoutMs": 6000,      // how long to wait for that answer
+    "tryAllVersions": true,     // if the join fails because of the version, try the next compatible versions by itself
+    "minVersion": "1.8",        // never try versions older than this
+    "maxVersion": "",           // never try versions newer than this ("" = no limit)
+    "preferred": []             // versions to try first when detection fails, e.g. ["1.21.4", "1.20.1"]
+  },
+
+  "microsoft": {
+    "flow": "",                 // advanced: "" (default) | "live" | "msal" | "sisu"
+    "authTitle": "",            // advanced: custom Azure app id (leave empty)
+    "switchFromOffline": false  // true = if the server turns out to be premium, switch this bot to Microsoft login automatically
+  },
+
   "viewDistance": "tiny",       // "tiny" (least RAM) | "short" | "normal" | "far"
   "connectTimeoutSeconds": 45,  // give up and retry if the server does not answer in this time
-  "hideErrors": true,           // hide harmless protocol warnings in the console
+  "keepAliveTimeoutSeconds": 90,// how long the server may stay silent before the bot calls it "connection lost"
+  "hideErrors": false,          // true = hide protocol warnings in the console (keep false while fixing join problems)
   "autoRespawn": true,          // respawn automatically after dying
 
   // ---------- 3. AFTER JOINING ----------
@@ -41,17 +65,30 @@
     "maxLoginTries": 3          // stop after this many wrong /login attempts
   },
 
-  // ---------- 4. RANDOM ROAMING (ON by default) ----------
-  // The bot walks around randomly and never leaves the circle below.
+  // Walk to a fixed spot right after joining (and make it the centre of roaming)
+  "goto": {
+    "enabled": false,
+    "x": 0, "y": 64, "z": 0,
+    "tolerance": 1,             // how close is close enough (blocks)
+    "timeoutSeconds": 60,       // give up after this long
+    "setRoamCenter": true       // true = roaming circle is centred on this spot
+  },
+
+  // ---------- 4. MOVEMENT: RANDOM ROAMING (ON by default) ----------
+  // The bot walks around and never leaves the circle below.
   "roam": {
     "enabled": true,
-    "radius": 100,              // max distance in blocks from the centre
+    "mode": "random",           // "random" = wander inside the radius   "circle" = walk round a small circle (circleRadius)
+    "radius": 100,              // random mode: max distance in blocks from the centre
     "centerX": null,            // null = centre is where the bot spawned. Or put a number
     "centerZ": null,            //   (set both to fix the centre on a coordinate)
     "stepMin": 8,               // each walk is between stepMin and stepMax blocks long
     "stepMax": 24,
     "pauseMinSeconds": 3,       // rest between walks (random between min and max)
     "pauseMaxSeconds": 12,
+    "circleRadius": 4,          // circle mode: radius of the circle
+    "circleStepDeg": 45,        // circle mode: degrees moved per step (smaller = smoother)
+    "circleDelayMs": 1500,      // circle mode: pause between steps
     "sprint": false,            // true = run instead of walk
     "parkour": false,           // true = allow long jumps over gaps (riskier)
     "avoidWater": true,         // true = stay out of water and lava
@@ -71,17 +108,49 @@
     "jump": true,               // small hop
     "forwardMs": 150,           // length of the step in milliseconds
     "returnBack": true,         // alternate forward and back so the bot stays in place
-    "lookAround": false,        // also turn the head randomly
+    "sneak": false,             // also crouch for a moment now and then
+    "lookAround": false,        // turn the head randomly (own timer below)
+    "lookIntervalSeconds": 5,   // how often to turn the head
     "swing": false              // also swing the arm now and then
   },
 
-  // ---------- 6. CHAT ----------
-  "chat": {
-    "showInConsole": true,      // false = hide server chat in the Console
-    "keywords": []              // extra words that send a Discord alert when someone says them, e.g. ["afk", "bot"]
+  // ---------- 6. SURVIVAL MODULES ----------
+  "autoEat": {
+    "enabled": true,            // eat food from the inventory when hungry
+    "startAt": 14,              // eat when food is at or below this (max 20)
+    "preferred": [],            // eat these first, e.g. ["cooked_beef", "golden_apple"]
+    "avoid": ["rotten_flesh", "spider_eye", "pufferfish", "poisonous_potato"]
+  },
+  "combat": {
+    "enabled": false,           // attack things that come close
+    "attackMobs": true,         // hostile mobs
+    "attackPlayers": false,     // players (careful!)
+    "ignorePlayers": [],        // player names that are never attacked
+    "range": 4,                 // attack distance in blocks
+    "cooldownMs": 600,          // delay between hits
+    "equipWeapon": true         // hold the best sword from the inventory
+  },
+  "avoidMobs": {
+    "enabled": false,           // run away from hostile mobs (ignored while combat is on)
+    "distance": 6
+  },
+  "sleep": {
+    "enabled": false,           // sleep in a bed that is nearby when it is night
+    "searchRadius": 24
   },
 
-  // ---------- 6b. AUTO CHAT MESSAGE ----------
+  // ---------- 7. CHAT ----------
+  "chat": {
+    "showInConsole": true,      // false = hide server chat in the Console
+    "saveToFile": false,        // true = write all chat to logs/<bot>-chat.log
+    "keywords": [],             // extra words that send a Discord alert when someone says them, e.g. ["afk", "bot"]
+    "respond": {                // answer when someone says the bot's name
+      "enabled": false,
+      "replies": ["Hi {player}!", "I am an AFK bot."],   // {player} = who spoke
+      "cooldownSeconds": 20,
+      "delayMs": 1500
+    }
+  },
   "autoMessage": {
     "enabled": false,
     "text": "",                 // one message ...
@@ -90,13 +159,13 @@
     "everySeconds": 300
   },
 
-  // ---------- 7. AUTO REJOIN ----------
+  // ---------- 8. AUTO REJOIN ----------
   "reconnect": {
     "enabled": true,
     "delaySeconds": 10          // base wait before rejoining (grows a little if it keeps failing)
   },
 
-  // ---------- 8. DISCORD ALERTS ----------
+  // ---------- 9. DISCORD ALERTS ----------
   "discord": {
     "webhook": "",              // paste your Discord webhook URL (empty = no alerts)
     "username": "Its Bot Panel",// sender name shown in Discord
