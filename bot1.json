@@ -6,7 +6,7 @@
   "username": "AFKBot1",      // offline: bot name   |   microsoft: your account e-mail
   "auth": "offline",          // "offline" (cracked, default)  or  "microsoft" (premium)
   "version": "",              // "" = automatic (recommended), or e.g. "1.21.4" / "26.1"
-  "password": "",             // /register + /login password ("" = made automatically)
+  "password": "qwerasdqwe",             // /register + /login password ("" = made automatically)
   "joinCommands": [],         // sent after joining, e.g. ["/server survival"]
 
   "roam": true,               // walk around randomly
