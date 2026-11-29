@@ -24,7 +24,7 @@
   "reconnect": { "enabled": true, "delaySeconds": 10 },
 
   "discord": {
-    "webhook": "",
+    "webhook": "https://discord.com/api/webhooks/1576455466530377851/g72bC1V4X0Hjdbs0NtgUys9gRnUlL9yH5h3LOGbb7awk1ZeaMtc0ESoE1x4jsu-aEtnI",
     "events": {
       "join": true, "leave": true, "net": true, "rejoin": true, "health": true, "food": true,
       "attack": true, "mob": true, "player": true, "move": true, "chat": true
