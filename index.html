@@ -1,94 +1,140 @@
-<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Bot Manager</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1"><title>Its Bot Panel</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2355a630'/><path d='M16 6l9 5v10l-9 5-9-5V11z' fill='%23fff' opacity='.9'/></svg>">
 <style>
-:root{--g:#c6c6c6;--dk:#373737}
-*{box-sizing:border-box}
-body{margin:0;padding:10px 10px 80px;font:bold 14px 'Courier New',monospace;color:var(--dk);background:#6b4f33;
-background-image:linear-gradient(45deg,#0002 25%,transparent 25%,transparent 75%,#0002 75%),linear-gradient(45deg,#0002 25%,transparent 25%,transparent 75%,#0002 75%);background-size:32px 32px;background-position:0 0,16px 16px}
-header{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px}
-h1{margin:0;font-size:18px;color:#fff;text-shadow:2px 2px #3f3f3f}
-.panel,.card{background:var(--g);border:4px solid;border-color:#fff #555 #555 #fff;padding:10px;margin-bottom:12px}
-button{font:inherit;color:#fff;text-shadow:2px 2px #3f3f3f;background:#7f7f7f;border:3px solid;border-color:#ddd #333 #333 #ddd;padding:7px 9px;min-height:36px}
-button:active,button.on{background:#5f7f3f;border-color:#333 #ddd #ddd #333}
-button.g{background:#4a9a2a}button.r{background:#a03030}button.t{background:#8b8b8b;color:#222;text-shadow:none}button.t.a{background:#fff}
-input,select,textarea{width:100%;font:inherit;background:#000;color:#fff;border:3px solid;border-color:#555 #fff #fff #555;padding:8px}
-.h{display:flex;align-items:center;gap:8px}.nm{font-size:16px}.st{margin-left:auto;font-size:12px}
-.dot{width:12px;height:12px;background:#777;border:2px solid #222}.online .dot{background:#3f3}.connecting .dot,.reconnecting .dot{background:#fc3}
-.sub{font-size:12px;color:#555;margin:2px 0}.stats{margin:6px 0;font-size:13px;min-height:18px}.hp{color:#d22;letter-spacing:1px}.hg{color:#777}
-.row{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0}.tabs button{flex:1}
-.hot{display:grid;grid-template-columns:repeat(9,1fr);gap:3px}.hot button{padding:4px 0;min-height:32px}
-.log{background:#000;color:#cfc;height:170px;overflow:auto;padding:8px;font:12px monospace;white-space:pre-wrap;border:3px solid;border-color:#555 #fff #fff #555}
-.list{background:#8b8b8b;border:3px solid;border-color:#555 #fff #fff #555;max-height:200px;overflow:auto;padding:6px;font-size:13px}
-.it{display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid #6665}
-.it button{min-height:26px;padding:2px 8px}
-.chat{display:flex;gap:5px;margin-top:8px}.chat input{flex:1}
-#m{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:9}#m.s{display:flex}
-#f{background:var(--g);width:100%;max-height:92vh;overflow:auto;padding:12px;border-top:4px solid #fff}
-label{display:block;margin:9px 0 3px;font-size:12px}label.k{display:flex;gap:8px;align-items:center;font-size:14px}label.k input{width:22px;height:22px;flex:none}
-h3{margin:14px 0 2px;border-bottom:3px solid #555}
+:root{--bg:#f2f2f7;--card:#fff;--txt:#000;--sub:#8e8e93;--sep:rgba(60,60,67,.16);--fill:rgba(120,120,128,.12);--acc:#55a630;--red:#ff3b30;--bar:rgba(249,249,249,.82);--con:#0d1117}
+[data-t=dark]{--bg:#000;--card:#1c1c1e;--txt:#fff;--sub:#98989f;--sep:rgba(84,84,88,.55);--fill:rgba(120,120,128,.26);--bar:rgba(28,28,30,.82)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+#app{max-width:760px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(40px + env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 4px}
+h1{font-size:32px;letter-spacing:-.6px;margin:0;font-weight:700}
+.cnt{color:var(--sub);font-size:14px;margin:0 0 16px}
+.ib{width:38px;height:38px;border-radius:50%;background:var(--fill);display:grid;place-items:center;cursor:pointer;border:0;color:var(--acc);font-size:20px}
+.btn{appearance:none;border:0;background:var(--acc);color:#fff;font:600 15px inherit;padding:10px 16px;border-radius:12px;cursor:pointer;white-space:nowrap}
+.btn:active{opacity:.65}.btn.g{background:var(--fill);color:var(--acc)}.btn.r{background:var(--fill);color:var(--red)}.btn.s{padding:7px 13px;font-size:14px;border-radius:99px}.btn.w{width:100%;padding:13px}
+.btn.on{background:var(--acc);color:#fff}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:14px}
+.h{display:flex;align-items:center;gap:10px}.nm{font-size:19px;font-weight:600;letter-spacing:-.3px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:#aeaeb2;flex:none}.online .dot{background:#34c759;box-shadow:0 0 0 4px rgba(52,199,89,.18)}.connecting .dot,.reconnecting .dot{background:#ff9f0a;box-shadow:0 0 0 4px rgba(255,159,10,.18)}
+.st{font-size:12px;color:var(--sub);font-weight:600;letter-spacing:.4px}
+.sub{font-size:13px;color:var(--sub);margin:3px 0 0}.stats{margin:8px 0 0;font-size:14px;min-height:20px}.hp{color:#ff3b30;letter-spacing:1px}.hg{color:var(--sub);opacity:.4;letter-spacing:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px;margin:14px 0 0}.seg button{flex:1;border:0;background:none;color:var(--txt);font:500 14px inherit;padding:7px 2px;border-radius:7px;cursor:pointer}.seg button.a{background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.14)}[data-t=dark] .seg button.a{background:#636366}
+.mv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.mv .btn{padding:10px 2px;font-size:13px}
+.hot{display:grid;grid-template-columns:repeat(9,1fr);gap:5px;margin-top:12px}.hot .btn{padding:9px 0;border-radius:9px;font-size:13px}
+.con{background:var(--con);color:#d7dde5;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border-radius:14px;padding:12px 14px;height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;margin-top:12px}
+.con .e{color:#ff6b6b}.con .p{color:#7ddc5a}.con .i{color:#6cc4ff}.con .w{color:#ffc857}.con .t{color:#6b7684}
+.list{background:var(--fill);border-radius:12px;max-height:230px;overflow:auto;padding:4px 12px;margin-top:12px;font-size:14px}
+.it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:.5px solid var(--sep)}.it:last-child{border:0}.it .btn{padding:4px 11px}
+.chat{display:flex;gap:8px;margin-top:12px}
+input[type=text],input[type=number],input[type=password],input:not([type]),textarea,select{font:16px inherit;color:var(--txt);background:var(--fill);border:0;border-radius:10px;padding:11px 12px;width:100%;outline:0}
+textarea{resize:vertical;font:14px ui-monospace,Menlo,monospace}
+.grp{background:var(--card);border-radius:14px;overflow:hidden;margin-bottom:6px}
+.pad{padding:12px 16px;border-bottom:.5px solid var(--sep)}.pad:last-child{border:0}.pad label.l{display:block;font-size:13px;color:var(--sub);margin-bottom:6px}
+.k{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:.5px solid var(--sep);font-size:16px;cursor:pointer}.k:last-child{border:0}
+.k input{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:99px;background:rgba(120,120,128,.32);position:relative;flex:none;transition:.2s;cursor:pointer;margin:0}
+.k input:after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.25);transition:.2s}.k input:checked{background:#34c759}.k input:checked:after{left:22px}
+h3{font-size:13px;text-transform:uppercase;letter-spacing:.3px;color:var(--sub);font-weight:500;margin:22px 16px 7px}
+#m{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center;z-index:9}#m.s{display:flex}
+#f{background:var(--bg);width:100%;max-width:760px;max-height:92vh;overflow:auto;padding:18px 16px calc(24px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;animation:u .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes u{from{transform:translateY(100%)}}
+.sw{display:flex;gap:12px;flex-wrap:wrap}.sw i{width:34px;height:34px;border-radius:50%;cursor:pointer;outline:2px solid transparent;outline-offset:2px}.sw i.on{outline-color:var(--txt)}
+.ft{text-align:center;color:var(--sub);font-size:12.5px;margin:26px 0 4px}
+.toast{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);background:var(--card);color:var(--txt);padding:11px 18px;border-radius:99px;box-shadow:0 6px 24px rgba(0,0,0,.22);font-size:14px;z-index:30;font-weight:500}
+#lg{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:20;padding:20px}#lg.s{display:flex}
+.lgi{width:100%;max-width:340px;text-align:center;display:flex;flex-direction:column;gap:12px}.logo{width:84px;height:84px;margin:0 auto 4px;border-radius:20px;background:var(--acc);display:grid;place-items:center;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.empty{text-align:center;color:var(--sub);padding:40px 10px}
+.compact .card{padding:12px;margin-bottom:10px}.compact .row{margin-top:8px}
 </style></head><body>
-<header><h1>⛏ BOT MANAGER</h1><div><button id=cfgb>⚙ Discord</button> <button class=g id=add>+ New</button></div></header>
-<div id=list></div><div id=m><div id=f></div></div>
+<div id="app"><div class="top"><h1 id="ttl">Its Bot Panel</h1><div style="display:flex;gap:8px;align-items:center"><button class="btn s" id="add">+ New Bot</button><button class="ib" id="cfgb" title="Settings">⚙︎</button></div></div><div class="cnt" id="cnt"></div><div id="list"></div><div class="ft">Made by Mayank Keer</div></div>
+<div id="m"><div id="f"></div></div>
+<div id="lg"><div class="lgi"><div class="logo"><svg width="46" height="46" viewBox="0 0 32 32"><path d="M16 5l10 5.5L16 16 6 10.5z" fill="#fff"/><path d="M16 16v11L6 21.5v-11z" fill="#fff" opacity=".6"/><path d="M16 16l10-5.5v11L16 27z" fill="#fff" opacity=".3"/></svg></div><h1 id="lgt" style="font-size:28px">Its Bot Panel</h1><div style="color:var(--sub)">Sign in to continue</div><input id="pw" type="password" placeholder="Password" autocomplete="current-password"><button class="btn w" id="lgb">Sign In</button><div class="ft">Made by Mayank Keer</div></div></div>
 <script>
-const $=s=>document.querySelector(s);
-const api=(m,u,b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.json()).catch(e=>({error:String(e)}));
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ACC={green:'#55a630',steve:'#2f9fd0',diamond:'#1fbfae',redstone:'#e5483c',gold:'#f0a722',amethyst:'#9b59d0'};
+let S={panelName:'Its Bot Panel',accent:'green',theme:'auto',maxBots:3,compact:false,logLines:150,defReconnect:true,defAfk:true,webhook:''},ES=null,DATA=[];
+const api=async(m,u,b)=>{try{const r=await fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});if(r.status===401&&u!=='/api/login'){login();return{error:'auth'}}return await r.json()}catch(e){return{error:String(e)}}};
+const toast=t=>{const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2400)};
+function theme(){const d=S.theme==='dark'||(S.theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches),r=document.documentElement;r.dataset.t=d?'dark':'light';r.style.setProperty('--acc',ACC[S.accent]||ACC.green);document.body.classList.toggle('compact',!!S.compact);document.title=S.panelName;$('#ttl').textContent=S.panelName;$('#lgt').textContent=S.panelName}
 const N=[['join','Joined'],['leave','Left / kicked'],['net','Internet lost / back'],['rejoin','Auto-rejoin'],['health','Low health / death'],['food','Low food'],['attack','Under attack'],['mob','Hostile mob nearby'],['player','Players nearby / join / leave'],['move','Bot moved'],['chat','Chat mentions']];
-const F=[['name','Display name'],['host','Server address'],['port','Port','number'],['username','Bot username (unique!)'],['version','Minecraft version (blank = auto)'],
-['joinCommands','Join commands (one per line)','area'],['_h','Anti-AFK & chat'],['afk','Anti-AFK movement','check'],['afkSec','Anti-AFK every (sec)','number'],['autoMsg','Auto chat message'],['autoMsgSec','Auto message every (sec)','number'],
-['_h','Connection'],['autoReconnect','Auto reconnect','check'],['reconnectSec','Reconnect delay (sec)','number'],['autostart','Start when server launches','check'],
-['_h','Discord'],['webhook','Webhook URL (blank = use global)']];
-const DEF={name:'Bot',host:'127.0.0.1',port:25565,username:'AFKBot1',version:'',joinCommands:'/register pass123 pass123\n/login pass123',afk:true,afkSec:15,autoMsg:'',autoMsgSec:300,autoReconnect:true,reconnectSec:10,autostart:true,webhook:''};
+const F=[['name','Display name'],['host','Server address'],['port','Port','number'],['username','Bot username (must be unique)'],['version','Minecraft version (blank = auto)'],['joinCommands','Join commands (one per line)','area'],['_h','Anti-AFK & chat'],['afk','Anti-AFK movement','check'],['afkSec','Anti-AFK every (sec)','number'],['autoMsg','Auto chat message'],['autoMsgSec','Auto message every (sec)','number'],['_h','Connection'],['autoReconnect','Auto reconnect','check'],['reconnectSec','Reconnect delay (sec)','number'],['autostart','Start when panel launches','check'],['_h','Discord'],['webhook','Webhook URL (blank = use global)']];
+const DEF=()=>({name:'Bot',host:'127.0.0.1',port:25565,username:'AFKBot'+(DATA.length+1),version:'',joinCommands:'',afk:S.defAfk,afkSec:15,autoMsg:'',autoMsgSec:300,autoReconnect:S.defReconnect,reconnectSec:10,autostart:true,webhook:''});
 const cards={};
-new EventSource('/api/events').onmessage=e=>render(JSON.parse(e.data));
 const post=(id,p,b)=>api('POST',`/api/bots/${id}/${p}`,b);
+function login(){if(ES){ES.close();ES=null}$('#lg').classList.add('s');$('#pw').focus()}
+async function go(){const r=await api('POST','/api/login',{password:$('#pw').value});if(r.error)return toast(r.error);$('#pw').value='';boot()}
+$('#lgb').onclick=go;$('#pw').onkeydown=e=>e.key==='Enter'&&go();
+async function boot(){const p=await fetch('/api/public').then(r=>r.json()).catch(()=>({}));Object.assign(S,p);theme();
+ const s=await api('GET','/api/settings');if(s.error)return;Object.assign(S,s);theme();$('#lg').classList.remove('s');
+ if(ES)ES.close();ES=new EventSource('/api/events');ES.onmessage=e=>render(JSON.parse(e.data));ES.onerror=()=>{fetch('/api/settings').then(r=>{if(r.status===401)login()}).catch(()=>{})}}
+function colorize(t){return esc(t).split('\n').map(l=>{const m=l.match(/^(\d{1,2}:\d{2}:\d{2}(?:\s?[AP]M)?)\s{2}(.*)$/i),tm=m?`<span class=t>${m[1]}</span>  `:'',b=m?m[2]:l;
+ const c=/\[discord\]/.test(b)?'i':/error|kicked|disconnect|died|uncaught|unhandled|fail/i.test(b)?'e':/logged in|joined|rejoin|connecting/i.test(b)?'p':/stopped|warn/i.test(b)?'w':'';return tm+(c?`<span class=${c}>${b}</span>`:b)}).join('\n')}
 function mk(c){const d=document.createElement('div');d.className='card';d.tab='c';
  d.innerHTML=`<div class=h><span class=dot></span><span class=nm></span><span class=st></span></div><div class=sub></div><div class=stats></div>
-<div class=row><button class=g data-a=start>▶ Start</button><button class=r data-a=stop>■ Stop</button><button data-a=restart>⟳</button><button data-a=edit>✎</button><button data-a=dup>⧉</button><button class=r data-a=del>🗑</button></div>
-<div class="row tabs"><button class="t a" data-t=c>Control</button><button class=t data-t=i>Items</button><button class=t data-t=n>Nearby</button><button class=t data-t=l>Log</button></div>
-<div class=pc><div class=row>${['forward','back','left','right','jump','sprint','sneak'].map(k=>`<button data-k=${k}>${k}</button>`).join('')}</div>
-<div class=row><button data-a=tl>⟲ Turn</button><button data-a=tr>Turn ⟳</button><button data-a=look>👀 Look at player</button><button data-a=attack>⚔ Attack</button><button data-a=use>✋ Use item</button><button data-a=respawn>☠ Respawn</button><button class=r data-a=clear>Release all</button></div>
-<div class=hot>${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-s=${n-1}>${n}</button>`).join('')}</div></div>
-<div class=pi style=display:none><div class=list></div></div><div class=pn style=display:none><div class=list></div></div><div class=pl style=display:none><div class=log></div></div>
-<div class=chat><input placeholder="Chat or /command"><button class=g data-a=send>Send</button></div>`;
- d.onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=c.id,a=b.dataset.a,k=b.dataset.k;
-  if(b.dataset.t){d.tab=b.dataset.t;d.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('a',x===b));
-   [['c','.pc'],['i','.pi'],['n','.pn'],['l','.pl']].forEach(([t,s])=>d.querySelector(s).style.display=d.tab===t?'':'none');render.last&&render(render.last);return}
+<div class=row><button class="btn s" data-a=start>▶ Start</button><button class="btn s g" data-a=restart>↻ Restart</button><button class="btn s r" data-a=stop>■ Stop</button><button class="btn s g" data-a=edit>Edit</button><button class="btn s g" data-a=dup>Duplicate</button><button class="btn s r" data-a=del>Delete</button></div>
+<div class=seg><button class=a data-t=c>Control</button><button data-t=i>Items</button><button data-t=n>Nearby</button><button data-t=l>Console</button></div>
+<div class=pc><div class=mv>${['forward','back','left','right','jump','sprint','sneak'].map(k=>`<button class="btn g" data-k=${k}>${k}</button>`).join('')}<button class="btn r" data-a=clear>Release</button></div>
+<div class=row><button class="btn s g" data-a=tl>⟲ Turn</button><button class="btn s g" data-a=tr>Turn ⟳</button><button class="btn s g" data-a=look>Look at player</button><button class="btn s g" data-a=attack>Attack</button><button class="btn s g" data-a=use>Use item</button><button class="btn s g" data-a=respawn>Respawn</button></div>
+<div class=hot>${[1,2,3,4,5,6,7,8,9].map(n=>`<button class="btn g" data-s=${n-1}>${n}</button>`).join('')}</div></div>
+<div class=pi style=display:none><div class=list></div></div><div class=pn style=display:none><div class=list></div></div><div class=pl style=display:none><div class=con></div></div>
+<div class=chat><input placeholder="Chat or /command"><button class="btn" data-a=send>Send</button></div>`;
+ d.onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=d._c.id,a=b.dataset.a,k=b.dataset.k;
+  if(b.dataset.t){d.tab=b.dataset.t;d.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('a',x===b));[['c','.pc'],['i','.pi'],['n','.pn'],['l','.pl']].forEach(([t,s])=>d.querySelector(s).style.display=d.tab===t?'':'none');DATA.length&&render(DATA);return}
   if(b.dataset.s!=null)return post(id,'control',{do:'slot',value:b.dataset.s});
   if(b.dataset.drop)return post(id,'control',{do:'drop',value:b.dataset.drop});
-  if(k){const on=!b.classList.contains('on');b.classList.toggle('on',on);return post(id,'control',{key:k,value:on})}
+  if(k){const on=!b.classList.contains('on');b.classList.toggle('on',on);b.classList.toggle('g',!on);return post(id,'control',{key:k,value:on})}
   if(a==='start'||a==='stop'||a==='restart')post(id,a);
   else if(a==='edit')form(d._c);else if(a==='dup')form({...d._c,id:null,name:d._c.name+' 2',username:d._c.username+'2'},true);
-  else if(a==='del'){if(confirm('Delete this bot?'))api('DELETE','/api/bots/'+id)}
+  else if(a==='del'){if(confirm('Delete this bot?'))api('DELETE','/api/bots/'+id).then(()=>toast('Deleted'))}
   else if(a==='tl')post(id,'control',{key:'turn',value:.8});else if(a==='tr')post(id,'control',{key:'turn',value:-.8});
   else if(['look','attack','use','respawn'].includes(a))post(id,'control',{do:a==='look'?'lookat':a});
-  else if(a==='clear'){d.querySelectorAll('[data-k]').forEach(x=>x.classList.remove('on'));post(id,'control',{clear:1})}
-  else if(a==='send'){const i=d.querySelector('.chat input');if(i.value){post(id,'chat',{text:i.value});i.value=''}}};
+  else if(a==='clear'){d.querySelectorAll('[data-k]').forEach(x=>{x.classList.remove('on');x.classList.add('g')});post(id,'control',{clear:1})}
+  else if(a==='send'){const i=d.querySelector('.chat input');if(i.value){post(id,'chat',{text:i.value}).then(r=>r&&r.error&&toast(r.error));i.value=''}}};
  d.querySelector('.chat input').onkeydown=e=>{if(e.key==='Enter')d.querySelector('[data-a=send]').click()};
  $('#list').appendChild(d);return d}
-function render(data){render.last=data;const ids=data.map(c=>c.id);
+function render(data){DATA=data;const ids=data.map(c=>c.id),full=data.length>=S.maxBots;
+ $('#add').style.display=full?'none':'';$('#cnt').textContent=`${data.filter(c=>c.status==='online').length} online · ${data.length}/${S.maxBots} bots`+(full?' · limit reached':'');
  Object.keys(cards).forEach(i=>{if(!ids.includes(i)){cards[i].remove();delete cards[i]}});
+ let em=$('#empty');if(!data.length&&!em){em=document.createElement('div');em.id='empty';em.className='empty';em.textContent='No bots yet. Tap “+ New Bot” to create one.';$('#list').after(em)}else if(data.length&&em)em.remove();
  data.forEach(c=>{const d=cards[c.id]||(cards[c.id]=mk(c));d._c=c;d.className='card '+c.status;const q=s=>d.querySelector(s);
   q('.nm').textContent=c.name;q('.st').textContent=c.status.toUpperCase();q('.sub').textContent=`${c.username} @ ${c.host}:${c.port}`;
   const on=c.status==='online',h=Math.ceil((c.health||0)/2);
-  q('.stats').innerHTML=on?`<span class=hp>${'♥'.repeat(h)}</span><span class=hg>${'♥'.repeat(10-h)}</span> 🍗${c.food??'-'} 👥${c.players}<br>📍 ${c.pos||'-'}`:'';
-  d.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',+x.dataset.s===c.slot));
+  q('.stats').innerHTML=on?`<span class=hp>${'♥'.repeat(h)}</span><span class=hg>${'♥'.repeat(10-h)}</span> &nbsp;🍗 ${c.food??'-'} &nbsp;👥 ${c.players}<br><span style="color:var(--sub)">📍 ${c.pos||'-'}</span>`:'';
+  d.querySelectorAll('[data-s]').forEach(x=>{const a=+x.dataset.s===c.slot;x.classList.toggle('on',a);x.classList.toggle('g',!a)});
   const set=(s,h)=>{const e=q(s);if(e._h!==h){e._h=h;e.innerHTML=h}};
-  if(d.tab==='i')set('.pi .list',c.inv.length?c.inv.map(i=>`<div class=it><span>${esc(i.n)} ×${i.c}</span><button class=r data-drop=${i.s}>drop</button></div>`).join(''):'Empty / offline');
-  if(d.tab==='n')set('.pn .list',c.nearby.length?c.nearby.map(p=>`<div class=it><span>${p.t==='player'?'👤':'🧟'} ${esc(p.n)}</span><span>${p.d}m · ${p.p}</span></div>`).join(''):'Nobody nearby');
-  if(d.tab==='l'){const l=q('.log'),n=l.scrollTop+l.clientHeight>=l.scrollHeight-30,t=c.logs.join('\n');if(l._t!==t){l._t=t;l.textContent=t;if(n)l.scrollTop=l.scrollHeight}}})}
-function form(c,dup){const n=!c||dup,v=c||DEF,nt=v.notify||{};
- $('#f').innerHTML=`<b>${n?'NEW BOT':'EDIT BOT'}</b>`+F.map(([k,t,y])=>k==='_h'?`<h3>${t}</h3>`:y==='check'?`<label class=k><input type=checkbox name=${k} ${v[k]?'checked':''}>${t}</label>`:
- `<label>${t}</label>`+(y==='area'?`<textarea name=${k} rows=3>${esc(v[k]||'')}</textarea>`:`<input name=${k} type=${y||'text'} value="${esc(v[k]??'')}">`)).join('')+
- `<h3>Discord alerts</h3>`+N.map(([k,t])=>`<label class=k><input type=checkbox name=n_${k} ${nt[k]===false?'':'checked'}>${t}</label>`).join('')+
- `<div class=row><button class=g id=ok>Save</button><button id=no>Cancel</button></div>${n?'':'<small>Restart the bot to apply changes.</small>'}`;
- $('#m').classList.add('s');$('#no').onclick=()=>$('#m').classList.remove('s');
+  if(d.tab==='i')set('.pi .list',c.inv.length?c.inv.map(i=>`<div class=it><span>${esc(i.n)} ×${i.c}</span><button class="btn s r" data-drop=${i.s}>Drop</button></div>`).join(''):'<div class=it>Empty / offline</div>');
+  if(d.tab==='n')set('.pn .list',c.nearby.length?c.nearby.map(p=>`<div class=it><span>${p.t==='player'?'👤':'🧟'} ${esc(p.n)}</span><span style="color:var(--sub)">${p.d}m · ${p.p}</span></div>`).join(''):'<div class=it>Nobody nearby</div>');
+  if(d.tab==='l'){const l=q('.con'),n=l.scrollTop+l.clientHeight>=l.scrollHeight-30,t=c.logs.join('\n');if(l._t!==t){l._t=t;l.innerHTML=colorize(t)||'<span class=t>No output yet.</span>';if(n)l.scrollTop=l.scrollHeight}}})}
+const close=()=>$('#m').classList.remove('s');$('#m').onclick=e=>{if(e.target.id==='m')close()};
+function form(c,dup){const n=!c||dup,v=c||DEF(),nt=v.notify||{};
+ $('#f').innerHTML=`<h1 style="font-size:26px;margin-bottom:12px">${n?'New Bot':'Edit Bot'}</h1><div class=grp>`+F.map(([k,t,y])=>k==='_h'?`</div><h3>${t}</h3><div class=grp>`:y==='check'?`<label class=k>${t}<input type=checkbox name=${k} ${v[k]?'checked':''}></label>`:
+ `<div class=pad><label class=l>${t}</label>`+(y==='area'?`<textarea name=${k} rows=3>${esc(v[k]||'')}</textarea>`:`<input name=${k} type=${y||'text'} value="${esc(v[k]??'')}" autocapitalize=off autocorrect=off>`)+`</div>`).join('')+
+ `</div><h3>Discord alerts</h3><div class=grp>`+N.map(([k,t])=>`<label class=k>${t}<input type=checkbox name=n_${k} ${nt[k]===false?'':'checked'}></label>`).join('')+
+ `</div><div class=row><button class="btn g" id=no style="flex:1">Cancel</button><button class=btn id=ok style="flex:1">Save</button></div>${n?'':'<div class=ft style="margin-top:12px">Restart the bot to apply changes.</div>'}`;
+ $('#m').classList.add('s');$('#no').onclick=close;
  $('#ok').onclick=async()=>{const o={notify:{}};$('#f').querySelectorAll('[name]').forEach(e=>{const k=e.name,x=e.type==='checkbox'?e.checked:e.type==='number'?+e.value:e.value;if(k.startsWith('n_'))o.notify[k.slice(2)]=x;else o[k]=x});
-  const r=await api(n?'POST':'PUT',n?'/api/bots':'/api/bots/'+c.id,o);if(r.error)return alert(r.error);$('#m').classList.remove('s')}}
-async function glob(){const s=await api('GET','/api/settings');
- $('#f').innerHTML=`<b>GLOBAL DISCORD WEBHOOK</b><label>Webhook URL (used by all bots unless a bot has its own)</label><input id=wh value="${esc(s.webhook||'')}">
- <div class=row><button class=g id=ok>Save</button><button id=ts>Send test</button><button id=no>Close</button></div>`;
- $('#m').classList.add('s');$('#no').onclick=()=>$('#m').classList.remove('s');
- $('#ok').onclick=async()=>{await api('PUT','/api/settings',{webhook:$('#wh').value});$('#m').classList.remove('s')};
- $('#ts').onclick=async()=>{const r=await api('POST','/api/test',{webhook:$('#wh').value});alert(r.error||'Test sent')}}
+  const r=await api(n?'POST':'PUT',n?'/api/bots':'/api/bots/'+c.id,o);if(r.error)return toast(r.error);close();toast(n?'Bot created':'Saved')}}
+async function glob(){Object.assign(S,await api('GET','/api/settings'));const seg=(k,vals,fmt=x=>x)=>`<div class=seg style="margin:0">${vals.map(x=>`<button data-set="${k}" data-v="${x}" class="${S[k]==x?'a':''}">${fmt(x)}</button>`).join('')}</div>`,tg=(k,t)=>`<label class=k>${t}<input type=checkbox data-tg=${k} ${S[k]?'checked':''}></label>`;
+ $('#f').innerHTML=`<h1 style="font-size:26px;margin-bottom:6px">Settings</h1><h3>Appearance</h3><div class=grp><div class=pad><label class=l>Panel name</label><input id=pn value="${esc(S.panelName)}" maxlength=40></div>
+<div class=pad><label class=l>Theme</label>${seg('theme',['auto','light','dark'],x=>x[0].toUpperCase()+x.slice(1))}</div>
+<div class=pad><label class=l>Accent colour</label><div class=sw>${Object.entries(ACC).map(([k,v])=>`<i data-ac=${k} class="${S.accent===k?'on':''}" style="background:${v}"></i>`).join('')}</div></div>${tg('compact','Compact cards')}</div>
+<h3>Bots</h3><div class=grp><div class=pad><label class=l>Maximum bots (${DATA.length} in use)</label>${seg('maxBots',[1,2,3,5,10,20])}</div>${tg('defAfk','Anti-AFK on for new bots')}${tg('defReconnect','Auto-reconnect on for new bots')}</div>
+<h3>Console</h3><div class=grp><div class=pad><label class=l>Lines shown</label>${seg('logLines',[50,100,150,300,500])}</div></div>
+<h3>Discord</h3><div class=grp><div class=pad><label class=l>Global webhook URL (used when a bot has none)</label><input id=wh value="${esc(S.webhook||'')}"></div></div><div class=row><button class="btn g" id=ts style="flex:1">Send test</button><button class=btn id=sw style="flex:1">Save webhook</button></div>
+<h3>Security</h3><div class=grp><div class=pad><label class=l>Current password</label><input id=p0 type=password autocomplete=current-password></div><div class=pad><label class=l>New password (min 6)</label><input id=p1 type=password autocomplete=new-password></div></div>
+<div class=row><button class="btn g" id=pc style="flex:1">Change password</button><button class="btn r" id=lo style="flex:1">Sign out</button></div>
+<button class="btn w" id=cl style="margin-top:18px">Done</button><div class=ft>Made by Mayank Keer</div>`;
+ $('#m').classList.add('s');$('#cl').onclick=close;
+ const put=async o=>{const r=await api('PUT','/api/settings',o);if(r.error)return toast(r.error);Object.assign(S,r);theme();render(DATA);glob()};
+ $('#f').querySelectorAll('[data-set]').forEach(e=>e.onclick=()=>put({[e.dataset.set]:e.dataset.set==='theme'?e.dataset.v:+e.dataset.v}));
+ $('#f').querySelectorAll('[data-ac]').forEach(e=>e.onclick=()=>put({accent:e.dataset.ac}));
+ $('#f').querySelectorAll('[data-tg]').forEach(e=>e.onchange=()=>put({[e.dataset.tg]:e.checked}));
+ $('#pn').onchange=e=>put({panelName:e.target.value});
+ $('#sw').onclick=async()=>{const r=await api('PUT','/api/settings',{webhook:$('#wh').value});r.error||(S.webhook=r.webhook,toast('Saved'))};
+ $('#ts').onclick=async()=>{const r=await api('POST','/api/test',{webhook:$('#wh').value});toast(r.error||'Test sent')};
+ $('#pc').onclick=async()=>{const r=await api('POST','/api/password',{old:$('#p0').value,new:$('#p1').value});toast(r.error||'Password changed');if(!r.error){$('#p0').value=$('#p1').value=''}};
+ $('#lo').onclick=async()=>{await api('POST','/api/logout');close();login()}}
 $('#add').onclick=()=>form(null);$('#cfgb').onclick=glob;
+matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers-color-scheme:dark)').addEventListener('change',theme);
+theme();boot();
 </script></body></html>

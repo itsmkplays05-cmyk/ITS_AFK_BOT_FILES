@@ -1,1 +1,1 @@
-{"name":"bot-manager","version":"1.0.0","main":"server.js","scripts":{"start":"node server.js"},"dependencies":{"mineflayer":"^4.20.0"}}
+{"name":"its-bot-panel","version":"2.0.0","main":"server.js","scripts":{"start":"node server.js"},"dependencies":{"mineflayer":"^4.20.0"}}

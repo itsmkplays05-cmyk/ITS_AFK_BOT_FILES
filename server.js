@@ -1,17 +1,25 @@
-const http=require('http'),fs=require('fs'),path=require('path'),net=require('net');
+const http=require('http'),fs=require('fs'),path=require('path'),net=require('net'),crypto=require('crypto');
 const mineflayer=require('mineflayer');
 process.on('uncaughtException',e=>console.log('uncaught:',e.message));
 process.on('unhandledRejection',e=>console.log('unhandled:',e&&e.message));
-const PORT=process.env.PORT||3000,MAX=1,sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const DIR=path.join(__dirname,'data');fs.mkdirSync(DIR,{recursive:true});
+const PORT=process.env.PORT||3000,sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const DIR=process.env.DATA_DIR||path.join(__dirname,'data');fs.mkdirSync(DIR,{recursive:true});
 const rd=(f,d)=>{try{return JSON.parse(fs.readFileSync(path.join(DIR,f),'utf8'))}catch{return d}};
 const wr=(f,o)=>fs.writeFileSync(path.join(DIR,f),JSON.stringify(o,null,2));
-let cfgs=rd('bots.json',[]),settings=rd('settings.json',{webhook:''});
+let cfgs=rd('bots.json',[]),settings={webhook:'',panelName:'Its Bot Panel',accent:'green',theme:'auto',maxBots:3,compact:false,logLines:150,defReconnect:true,defAfk:true,...rd('settings.json',{})};
 const save=()=>wr('bots.json',cfgs);
+// ---- auth ----
+let auth=rd('auth.json',{});const sess=new Map(),fails={};
+const hp=(p,s)=>crypto.scryptSync(String(p),s,32).toString('hex');
+const setpw=p=>{const salt=crypto.randomBytes(8).toString('hex');auth={salt,hash:hp(p,salt)};wr('auth.json',auth)};
+if(process.argv[2]==='setpw'){setpw(process.argv[3]||'');console.log('password set');process.exit(0)}
+if(!auth.hash){const p=crypto.randomBytes(5).toString('hex');setpw(p);console.log('No password set. Temporary password: '+p+'  (change with: itspanel password NEW)')}
+const okpw=p=>{try{return crypto.timingSafeEqual(Buffer.from(hp(p,auth.salt)),Buffer.from(auth.hash))}catch{return false}};
+const authed=q=>{const m=/ibp=(\w+)/.exec(q.headers.cookie||'');return !!m&&(sess.get(m[1])||0)>Date.now()};
 const rt={},clients=new Set();
 const R=id=>rt[id]||(rt[id]={bot:null,status:'stopped',logs:[],timers:[],want:false,cd:{}});
 const cfg=id=>cfgs.find(c=>c.id===id);
-function log(id,m){const r=R(id);r.logs.push(new Date().toLocaleTimeString()+'  '+m);if(r.logs.length>300)r.logs.shift()}
+function log(id,m){const r=R(id);r.logs.push(new Date().toLocaleTimeString()+'  '+m);if(r.logs.length>500)r.logs.shift()}
 const HOSTILE=new Set('zombie,skeleton,creeper,spider,cave_spider,enderman,witch,pillager,vindicator,evoker,ravager,husk,drowned,stray,phantom,blaze,ghast,wither_skeleton,slime,silverfish,guardian,hoglin,piglin_brute,warden,zombie_villager,magma_cube,vex,wither'.split(','));
 const fp=p=>[p.x,p.y,p.z].map(n=>Math.round(n)).join(', ');
 function near(bot,f,max){let b=null,bd=max;for(const e of Object.values(bot.entities)){if(e===bot.entity||!f(e))continue;const d=e.position.distanceTo(bot.entity.position);if(d<bd){bd=d;b=e}}return b&&{e:b,d:bd}}
@@ -28,13 +36,13 @@ function notify(id,key,text,color=0x5865f2,cool=0,sub=''){const c=cfg(id),r=R(id
  const url=c.webhook||settings.webhook;if(!url)return;if(c.notify&&c.notify[key]===false)return;
  const k=key+sub,now=Date.now();if(cool&&r.cd[k]&&now-r.cd[k]<cool*1000)return;r.cd[k]=now;
  log(id,'[discord] '+text);
- if(Q.length>200)Q.shift();Q.push({url,tries:0,body:{username:'Bot Manager',embeds:[{title:c.name+' ('+c.username+')',description:text,color,timestamp:new Date().toISOString()}]}});pump()}
+ if(Q.length>200)Q.shift();Q.push({url,tries:0,body:{username:settings.panelName||'Its Bot Panel',embeds:[{title:c.name+' ('+c.username+')',description:text,color,timestamp:new Date().toISOString()}]}});pump()}
 let netUp=true;
 const probe=()=>new Promise(res=>{const s=net.connect({host:'1.1.1.1',port:53,timeout:4000});s.on('connect',()=>{s.destroy();res(true)});s.on('error',()=>res(false));s.on('timeout',()=>{s.destroy();res(false)})});
 setInterval(async()=>{const o=await probe();if(o===netUp)return;netUp=o;
  cfgs.forEach(c=>{if(R(c.id).want)notify(c.id,'net',o?'🌐 Internet is back':'📵 Internet connection lost',o?0x43b581:0xf04747)})},10000);
 // ---- state for GUI ----
-function view(c){const r=R(c.id),b=r.bot,e=b&&b.entity,v={...c,status:r.status,logs:r.logs.slice(-120),pos:e?fp(e.position):null,
+function view(c){const r=R(c.id),b=r.bot,e=b&&b.entity,v={...c,status:r.status,logs:r.logs.slice(-(settings.logLines||150)),pos:e?fp(e.position):null,
  health:b&&b.health!=null?Math.round(b.health):null,food:b&&b.food!=null?b.food:null,players:b&&b.players?Object.keys(b.players).length:0,inv:[],nearby:[],slot:b?b.quickBarSlot:0};
  if(e){try{v.inv=b.inventory.items().map(i=>({n:i.name,c:i.count,s:i.slot}));
   v.nearby=Object.values(b.entities).filter(x=>x!==e&&(x.type==='player'||HOSTILE.has(x.name))).map(x=>({n:x.username||x.name,t:x.type,d:+x.position.distanceTo(e.position).toFixed(1),p:fp(x.position)})).sort((a,b)=>a.d-b.d).slice(0,15)}catch{}}
@@ -96,14 +104,34 @@ http.createServer(async(q,s)=>{
  const u=q.url.split('?')[0],json=(o,c=200)=>{s.writeHead(c,{'Content-Type':'application/json'});s.end(JSON.stringify(o))};
  try{
  if(u==='/'||u==='/index.html'){s.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return s.end(fs.readFileSync(path.join(__dirname,'index.html')))}
+ if(u==='/api/public')return json({panelName:settings.panelName,accent:settings.accent,theme:settings.theme});
+ if(u==='/api/login'&&q.method==='POST'){const b=await body(q),ip=q.socket.remoteAddress,f=fails[ip]||{n:0,t:0};
+  if(f.n>=5&&Date.now()-f.t<60000)return json({error:'Too many attempts, wait 1 minute'},429);
+  if(okpw(b.password||'')){const t=crypto.randomBytes(24).toString('hex');sess.set(t,Date.now()+30*864e5);delete fails[ip];
+   s.writeHead(200,{'Content-Type':'application/json','Set-Cookie':'ibp='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000'});return s.end('{"ok":1}')}
+  fails[ip]={n:f.n+1,t:Date.now()};return json({error:'Wrong password'},401)}
+ if(!authed(q))return json({error:'auth'},401);
+ if(u==='/api/logout'){sess.clear();s.writeHead(200,{'Content-Type':'application/json','Set-Cookie':'ibp=; Path=/; Max-Age=0'});return s.end('{"ok":1}')}
+ if(u==='/api/password'&&q.method==='POST'){const b=await body(q);if(!okpw(b.old||''))return json({error:'Current password is wrong'},400);
+  if(String(b.new||'').length<6)return json({error:'Minimum 6 characters'},400);setpw(b.new);return json({ok:1})}
  if(u==='/api/events'){s.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});clients.add(s);q.on('close',()=>clients.delete(s));return}
- if(u==='/api/settings'){if(q.method==='PUT'){const b=await body(q);settings.webhook=String(b.webhook||'').trim();wr('settings.json',settings)}return json(settings)}
+ if(u==='/api/settings'){if(q.method==='PUT'){const b=await body(q),S=settings;
+  if('webhook' in b)S.webhook=String(b.webhook||'').trim();
+  if('panelName' in b)S.panelName=String(b.panelName||'').trim().slice(0,40)||'Its Bot Panel';
+  if(['green','steve','diamond','redstone','gold','amethyst'].includes(b.accent))S.accent=b.accent;
+  if(['auto','light','dark'].includes(b.theme))S.theme=b.theme;
+  if('maxBots' in b)S.maxBots=Math.max(1,Math.min(20,+b.maxBots||3));
+  if('compact' in b)S.compact=!!b.compact;
+  if('logLines' in b)S.logLines=Math.max(50,Math.min(500,+b.logLines||150));
+  if('defReconnect' in b)S.defReconnect=!!b.defReconnect;
+  if('defAfk' in b)S.defAfk=!!b.defAfk;
+  wr('settings.json',S)}return json(settings)}
  if(u==='/api/test'){const b=await body(q),url=b.webhook||settings.webhook;if(!url)return json({error:'No webhook set'},400);
-  Q.push({url,tries:35,body:{username:'Bot Manager',embeds:[{title:'Test',description:'✅ Discord notifications work!',color:0x43b581}]}});pump();return json({ok:1})}
+  Q.push({url,tries:35,body:{username:settings.panelName||'Its Bot Panel',embeds:[{title:settings.panelName||'Its Bot Panel',description:'✅ Discord notifications work!',color:0x43b581}]}});pump();return json({ok:1})}
  const m=u.match(/^\/api\/bots(?:\/([^/]+))?(?:\/(\w+))?$/);if(!m)return json({error:'not found'},404);
  const [,id,act]=m,b=q.method==='GET'?{}:await body(q);
  if(!id&&q.method==='GET')return json(cfgs.map(view));
- if(!id&&q.method==='POST'){if(cfgs.length>=MAX)return json({error:'Limit: max '+MAX+' bots'},400);
+ if(!id&&q.method==='POST'){if(cfgs.length>=settings.maxBots)return json({error:'Limit reached: max '+settings.maxBots+' bots (raise it in Settings)'},400);
   const c={id:Date.now().toString(36),...b};cfgs.push(c);save();if(c.autostart)start(c.id);return json(c)}
  const c=cfg(id);if(!c)return json({error:'no bot'},404);
  if(!act&&q.method==='PUT'){Object.assign(c,b,{id});save();return json(c)}
@@ -115,4 +143,4 @@ http.createServer(async(q,s)=>{
  if(act==='chat'){bot.chat(String(b.text||''));return json({ok:1})}
  if(act==='control'){ctl(bot,b);return json({ok:1})}
  json({error:'bad'},400)}catch(e){json({error:e.message},500)}
- }).listen(PORT,()=>{console.log('Bot Manager -> http://localhost:'+PORT);cfgs.filter(c=>c.autostart).forEach((c,i)=>setTimeout(()=>start(c.id),i*3000))});
+ }).listen(PORT,'0.0.0.0',()=>{console.log('Its Bot Panel -> http://localhost:'+PORT);cfgs.filter(c=>c.autostart).forEach((c,i)=>setTimeout(()=>start(c.id),i*3000))});

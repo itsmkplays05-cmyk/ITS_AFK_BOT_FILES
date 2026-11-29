@@ -1,8 +1,13 @@
-# Bot Manager (Termux)
-Install + update + start, ONE command (Termux + Termux:Boot installed, battery = Unrestricted):
+# Its Bot Panel
+Made by Mayank Keer. Minecraft AFK bot panel (mineflayer) for Ubuntu 24.04 VPS. Max 3 bots by default (change in Settings).
 
-    cd ~ && pkg install -y git && rm -rf ITS_AFK_BOT_FILES && git clone https://github.com/itsmkplays05-cmyk/ITS_AFK_BOT_FILES.git && bash ITS_AFK_BOT_FILES/install.sh
+## Install / update / reinstall - ONE command
+    curl -fsSL https://raw.githubusercontent.com/itsmkplays05-cmyk/ITS_AFK_BOT_FILES/main/install.sh | sudo bash
 
-Later (update + restart):  bash ~/ITS_AFK_BOT_FILES/install.sh
-Optional: stop | restart | status | logs | reinstall   (bash install.sh <word>)
-Panel: http://localhost:3000   Log: ~/bots.log
+Options: `curl ... | sudo PORT=3000 PASSWORD=mypass bash`
+
+## Commands
+itspanel start | stop | restart | status | logs | url | password NEW | port N | update | reinstall | uninstall
+
+Panel: http://YOUR_VPS_IP:3000   (open the port in your provider firewall)
+Data/bots: /var/lib/itsbotpanel   App: /opt/itsbotpanel
