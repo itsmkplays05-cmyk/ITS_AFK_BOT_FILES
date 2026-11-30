@@ -49,8 +49,10 @@ const DEFAULTS={name:'',enabled:true,host:'',port:25565,username:'',version:'',
  autoMessage:{enabled:false,text:'',messages:[],random:false,everySeconds:300},
  discord:{webhook:'',username:'Its Bot Panel',avatarUrl:'',mentionUserId:'',playerRadius:32,mobRadius:10,moveThreshold:15,events:{}}};
 let cfgs=[];const rt={};
-function loadAll(){loadPanel();let files=[];
+let LSIG='';
+function loadAll(){let files=[];
  try{files=fs.readdirSync(CDIR).filter(f=>/^bot[\w-]*\.json$/i.test(f)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).slice(0,10)}catch{}
+ const sig=files.concat(['panel.json']).map(f=>{try{return f+fs.statSync(path.join(CDIR,f)).mtimeMs}catch{return f}}).join('|');if(sig===LSIG&&cfgs.length)return;LSIG=sig;loadPanel();
  cfgs=files.map(f=>{const id=f.replace(/\.json$/i,'');let c,err='';
   try{const raw=parseJSONC(fs.readFileSync(path.join(CDIR,f),'utf8')),fl={};
    // simple config: on/off switches (roam, afk, autoEat, fight) and short keys are mapped onto the internal settings
@@ -151,6 +153,7 @@ function safeName(u){let n=String(u||'').trim().replace(/[^A-Za-z0-9_]/g,'_').sl
 // stable password for auto /register + /login (same on every redeploy, no storage needed). Set authMe.password to choose your own.
 function authPass(c){const A=c.authMe||{};if(A.password)return String(A.password);
  return 'Bp'+crypto.createHash('sha256').update(String(PCFG.passwordSalt||'its-bot-panel')+'|'+String(c.username).toLowerCase()+'|'+String(c.host).toLowerCase()).digest('hex').slice(0,12)+'!1'}
+if(+process.versions.node.split('.')[0]<18)diag('_panel','node','error','Node.js is too old','Node '+process.versions.node+' is installed; the newest mineflayer needs Node 18 or newer (22 recommended).','Update Node.js, then start the panel again.',false);
 if(DEPFIX)diag('_panel','dep',DEPFIX.startsWith('ERR:')?'error':'info','Dependencies',DEPFIX.replace(/^ERR:/,''),DEPFIX.startsWith('ERR:')?'Check the build log; run "npm install" in the project folder.':'',!DEPFIX.startsWith('ERR:'));
 // ---------- radar: where players / hostile mobs / animals are around the bot (cheap: no block scanning) ----------
 const ANIMAL=new Set(['mob','animal','passive','ambient','water_creature','living','hostile']);
@@ -327,7 +330,7 @@ function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.p
  bot.on('error',e=>{log(id,'Error: '+e.message);if(!classify(id,(e.code||'')+' '+e.message,'error'))diag(id,'err:'+String(e.message).slice(0,40),'warn','Unexpected error',e.message,'Usually harmless; the bot rejoins automatically. If it repeats, send this log to the developer.',false)});
  bot.on('end',()=>{clr(r);r.bot=null;r.since=0;const lived=Date.now()-(r.t0||0);
   if(r.want)notify(id,'leave','🔴 Disconnected'+(r.lastKick?': '+r.lastKick.slice(0,300):''),0xf04747);
-  if(r.want){r.fails=lived<20000?r.fails+1:0;const d=r.restarting?3:backoff(r);r.restarting=false;r.status='reconnecting';r.wasDown=true;r.reconnects++;r.nextTry=Date.now()+d*1000;log(id,'Connection lost - joining again in '+d+'s','warn')}
+  if(r.want){r.fails=lived<20000?r.fails+1:0;const d=r.restarting?3:backoff(r);r.restarting=false;r.status='reconnecting';r.wasDown=true;r.reconnects++;if(r.fails>=2&&Date.now()-(r.testAt||0)>600000){r.testAt=Date.now();connTest(id)}r.nextTry=Date.now()+d*1000;log(id,'Connection lost - joining again in '+d+'s','warn')}
   else{r.status='stopped';log(id,'Left the server')}
   bot.removeAllListeners();r.last=null;r.roaming=false})}
 function stop(id){const r=R(id);r.want=false;clr(r);if(r.bot)r.bot.quit();else r.status='stopped'}
@@ -371,19 +374,33 @@ function engine(){try{
   if(want){if(!r.bot&&!r.starting&&now>=(r.nextTry||0)&&now-RS.lastStart>=4000){RS.lastStart=now;start(id,false)}}
   else if(r.bot||r.starting||r.want){if(r.manual||!rc.enabled||!desired.length||anyOn){if(r.bot&&r.status==='online'&&!r.manual)notify(id,'leave','🔄 Shift change: leaving, replacement is online',0x5865f2);log(id,r.manual?'Disabled - leaving the server':'Shift change: leaving the server','sys');stop(id)}}}
 }catch(e){console.log('[engine] '+e.message)}}
+
+// ---------- connection test (runs by itself after repeated failed joins, or with !test) ----------
+async function connTest(id){const c=cfg(id),r=R(id),out=m=>log(id,m,'sys');if(!c||r.testing)return;r.testing=true;
+ try{out('Connection test for '+c.host+':'+c.port+' (node '+process.versions.node.split('.')[0]+', mineflayer '+(pkgVer('mineflayer')||'?')+', newest version supported: '+(supportedVers()[0]||'?')+')');
+  const t=await resolveTarget(c.host,c.port);out('Address: '+t.h+':'+t.p);
+  const t0=Date.now(),pg=await pingServer(c.host,t,7000);
+  if(!pg){out('Result: the server did not answer the status ping. It is offline / still starting, the address or port is wrong, or it blocks this host.');diag(id,'test','error','Server does not answer','The status ping to '+t.h+':'+t.p+' got no answer.','Make sure the server is running (Aternos: start it in the dashboard) and that "server" in panel.json is exactly ip:port. The bots keep trying.',false);return}
+  out('Server answered in '+(Date.now()-t0)+' ms: "'+pg.name+'", protocol '+pg.protocol+', '+(pg.online!=null?pg.online+'/'+pg.max+' players, ':'')+'MOTD: '+(pg.motd||'-'));
+  r.pg=pg;const l=versionCandidates(c,pg,r);out('Versions the bot will try: '+(l.slice(0,6).join(', ')||'automatic'));
+  const nm=(String(pg.name).match(/\d+\.\d+(?:\.\d+)?/g)||[]).pop(),top=supportedVers()[0];
+  if(nm&&top&&verCmp(nm,top)>0)out('Warning: the server ('+nm+') is newer than the installed mineflayer supports ('+top+'). Redeploy to update it; the server needs ViaVersion until then.');
+  else out('Result: the server is reachable and its version is supported. If the bot still cannot stay, the server kicks it (whitelist / online-mode / anti-bot): the kick reason is printed in this console and explained in Logs.')
+ }catch(e){out('Test failed: '+e.message)}finally{r.testing=false}}
 function restartBot(id){const r=R(id);if(!cfg(id))return;r.restarting=true;r.fails=0;r.nextTry=Date.now()+3000;if(r.bot){r.want=true;try{r.bot.quit()}catch{}}else if(r.status!=='connecting')r.status='reconnecting'}
 
 // ---------- panel console commands (start with !) ----------
 async function runCmd(id,line){const r=R(id),bot=r.bot,c=cfg(id),a=line.trim().split(/\s+/),cmd=(a.shift()||'').toLowerCase(),on=!!(bot&&bot.entity),out=m=>log(id,m,'sys'),rc=rotCfg();
  const need=()=>on||(out('The bot is offline.'),false);const dirs=['N','NE','E','SE','S','SW','W','NW'];
  try{switch(cmd){
- case'':case'help':case'?':out('Panel commands (start with !):  !status  !pos  !hp  !players  !nearby  !inv  !version  !shift  !rotate  !group  !roam on|off  !sprint on|off  !goto x y z  !look  !restart  !start  !stop  !clear  !ai');out('Plain text is sent as chat.  /command is sent as a Minecraft command.');break;
+ case'':case'help':case'?':out('Panel commands (start with !):  !status  !pos  !hp  !players  !nearby  !inv  !test  !version  !shift  !rotate  !group  !roam on|off  !sprint on|off  !goto x y z  !look  !restart  !start  !stop  !clear  !ai');out('Plain text is sent as chat.  /command is sent as a Minecraft command.');break;
  case'status':out('Status: '+r.status+(on?' | '+fp(bot.entity.position)+' | HP '+Math.round(bot.health)+'/20 | Food '+bot.food+'/20 | Minecraft '+bot.version+' | online '+dur((Date.now()-r.since)/1000):''));break;
  case'pos':case'where':if(need())out('Position: '+fp(bot.entity.position)+(bot.game&&bot.game.dimension?' ('+String(bot.game.dimension).replace('minecraft:','')+')':''));break;
  case'hp':case'health':if(need())out('Health '+Math.round(bot.health)+'/20, food '+bot.food+'/20');break;
  case'players':if(need()){const n=Object.keys(bot.players||{});out(n.length+' players: '+n.slice(0,40).join(', '))}break;
  case'nearby':if(need()){const rd=radar(id);out(rd.ents&&rd.ents.length?rd.ents.slice(0,10).map(e=>e.n+' '+Math.round(e.d)+'m '+dirs[Math.round(((Math.atan2(e.dx,-e.dz)*180/Math.PI)+360)%360/45)%8]).join(' | '):'Nobody nearby (radar range '+rd.range+' m)')}break;
  case'inv':if(need()){const it=bot.inventory.items();out(it.length?it.slice(0,20).map(i=>i.name+' x'+i.count).join(', '):'Inventory is empty')}break;
+ case'test':await connTest(id);break;
  case'version':out('Minecraft '+(on?bot.version:(r.verSel||'auto'))+(r.pg?' | server: '+r.pg.name:''));break;
  case'shift':case'rot':case'time':{const si=shiftInfo(id);out('Shift: '+si.role+(si.eta?' ('+dur(si.eta)+')':'')+' | mode '+RS.mode+(RS.groupNextIn!=null?' | next group time in '+dur(RS.groupNextIn):''));break}
  case'rotate':if(!rc.enabled||eligible().length<2)out('Shifts need rotation enabled and at least 2 bots.');else{RS.armed=true;RS.since=Date.now()-rc.stay;out('Shift change requested, the next bot joins first.')}break;
@@ -412,7 +429,7 @@ async function aiAnalyze(id){const c=cfg(id),r=R(id);if(!c)return{mode:'local',t
  if(Date.now()-(r.aiAt||0)<4000)return{mode:'local',text:'Please wait a few seconds between analyses.'};r.aiAt=Date.now();
  const dg=(r.diag||[]).slice(-25),lines=LG(id).getLines().slice(-60).map(x=>new Date(x.t).toISOString().slice(11,19)+' ['+x.l+'] '+x.m),local=localReport(id,dg,lines),key=process.env.ANTHROPIC_API_KEY;
  if(!key)return{mode:'local',text:local+'\n\n(Set the ANTHROPIC_API_KEY variable to get a deeper AI analysis.)'};
- const si=shiftInfo(id),ctx=['Bot status: '+r.status+', shift role: '+si.role+', reconnects: '+r.reconnects,'Server: '+c.host+':'+c.port+', auth: '+c.auth+', Minecraft version in use: '+(r.verSel||'auto')+(r.pg?' (server says '+r.pg.name+')':''),
+ const si=shiftInfo(id),ctx=['Bot status: '+r.status+', shift role: '+si.role+', reconnects: '+r.reconnects+', node '+process.versions.node+', mineflayer '+pkgVer('mineflayer')+' (supports up to '+(supportedVers()[0]||'?')+')','Server: '+c.host+':'+c.port+', auth: '+c.auth+', Minecraft version in use: '+(r.verSel||'auto')+(r.pg?' (server says '+r.pg.name+')':''),
   'Settings: roam '+c.roam.enabled+' radius '+c.roam.radius+' sprint '+c.roam.sprint+', avoidMobs '+c.avoidMobs.enabled+', afk '+c.afk.enabled+', autoEat '+c.autoEat.enabled,'','Detected problems (JSON):',JSON.stringify(dg.map(d=>({title:d.title,cause:d.detail,fix:d.fix,autoFixed:d.auto,sev:d.sev}))),'','Last console lines:',lines.join('\n')].join('\n');
  try{const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01'},signal:AbortSignal.timeout(30000),
    body:JSON.stringify({model:String((PCFG.ai&&PCFG.ai.model)||'claude-sonnet-5-5'),max_tokens:900,system:'You are the diagnostics assistant inside a Minecraft AFK bot panel (mineflayer bots on a shared server, taking hourly shifts). Using the data given, explain in plain, simple English what went wrong, the most likely root cause, and the exact steps to fix it (name the config key or the server-side action). Say what was already fixed automatically. Be concise: at most 180 words, short numbered steps. If nothing is wrong, say so briefly.',messages:[{role:'user',content:ctx}]})});

@@ -300,7 +300,7 @@ function drawRadar(){const cv=$('#rc'),box=$('#rbox');const side=Math.max(100,Ma
   const ya=Math.atan2(-Math.cos(r.yaw),-Math.sin(r.yaw));g.save();g.translate(C,C);g.rotate(ya);g.fillStyle='#2ee6a6';g.strokeStyle='#04170f';g.lineWidth=2*u;g.beginPath();g.moveTo(9*u,0);g.lineTo(-6*u,6*u);g.lineTo(-3*u,0);g.lineTo(-6*u,-6*u);g.closePath();g.fill();g.stroke();g.restore()}
  else{g.fillStyle='#2ee6a6';g.beginPath();g.arc(C,C,3*u,0,7);g.fill()}
  g.strokeStyle='rgba(46,230,166,.45)';g.lineWidth=2*u;g.beginPath();g.arc(C,C,R,0,7);g.stroke()}
-(function rf(){if(!document.hidden)drawRadar();requestAnimationFrame(rf)})();
+let LF=0;(function rf(t){if(!document.hidden&&t-LF>=33){LF=t;drawRadar()}requestAnimationFrame(rf)})(0);
 
 /* ---------- logs + AI doctor ---------- */
 let VIEW='con',TK=0;
@@ -312,7 +312,8 @@ async function loadDiag(){const id=CUR;if(!id)return;const r=await api('GET','/a
 $('#aibtn').onclick=async()=>{const b=$('#aibtn'),o=$('#aio');b.disabled=true;o.textContent='Analyzing...';const r=await api('POST','/api/ai',{id:CUR});b.disabled=false;o.textContent=(r&&(r.text||r.error))||'No answer.';$('#aim').textContent=r&&r.mode==='ai'?'- AI':'- built-in'};
 
 /* ---------- live updates: the panel asks the server every second (works behind any proxy) ---------- */
-async function poll(){if(BUSY)return;BUSY=true;const id=CUR;let r=null;
+let HT=0;
+async function poll(){if(BUSY||(document.hidden&&++HT%5))return;BUSY=true;const id=CUR;let r=null;
  try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),4500),x=await fetch('/api/state?bot='+encodeURIComponent(id||'')+'&after='+LAST,{signal:ac.signal,cache:'no-store'});clearTimeout(tm);
   if(x.status===401){BUSY=false;return login()}r=await x.json()}catch(e){}
  BUSY=false;if(!r||r.error){if(++FAILS>=2)$('#net').hidden=false;return}FAILS=0;$('#net').hidden=true;

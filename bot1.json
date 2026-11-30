@@ -4,7 +4,7 @@
   "name": "Bot 1",
   "username": "AFKBot1",       // offline: bot name  |  microsoft: account e-mail
   "auth": "offline",           // "offline" (cracked) or "microsoft" (premium)
-  "version": "26.3",               // "" = automatic, or "1.21.4", "26.1" ...
+  "version": "",               // "" = automatic, or "1.21.4", "26.1" ...
   "password": "",              // /register + /login password ("" = made automatically)
   "joinCommands": [],          // sent after joining, e.g. ["/server survival"]
 
