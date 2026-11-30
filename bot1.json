@@ -31,7 +31,7 @@
 
   // ----- reconnect -----
   "rejoin": true,
-  "rejoinSeconds": 10,
+  "rejoinSeconds": 1000,
 
   // ----- Discord -----
   "discord": {
