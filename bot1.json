@@ -1,17 +1,16 @@
-// Bot 1 - everything this bot does is controlled here. Save, then press Restart in the panel.
+// Bot 1 - everything this bot does is controlled here. Save the file; changes apply the next time the bot joins.
+// The server IP, shifts and group times are common for all bots: see panel.json.
 {
   "name": "Bot 1",
-  "host": "ITS-FRIEND-ONLY-SMP.aternos.me",                  // server IP or domain ("play.example.com" or "play.example.com:25566")
-  "port": 39784,
   "username": "AFKBot1",       // offline: bot name  |  microsoft: account e-mail
   "auth": "offline",           // "offline" (cracked) or "microsoft" (premium)
   "version": "",               // "" = automatic, or "1.21.4", "26.1" ...
-  "password": "qwertqwert",              // /register + /login password ("" = made automatically)
-  "joinCommands": [],          // e.g. ["/server survival"]
+  "password": "",              // /register + /login password ("" = made automatically)
+  "joinCommands": [],          // sent after joining, e.g. ["/server survival"]
 
   // ----- movement -----
   "roam": true,                // walk around randomly inside the radius
-  "radius": 1000,               // blocks
+  "radius": 100,               // blocks
   "centerX": null,             // null = around the spawn point
   "centerZ": null,
   "sprint": true,              // run while walking
@@ -28,10 +27,7 @@
   // ----- chat -----
   "message": "",               // sent regularly ("" = none)
   "messageEverySeconds": 300,
-
-  // ----- reconnect -----
-  "rejoin": true,
-  "rejoinSeconds": 1000,
+  "chat": { "showInConsole": false },   // true = show server chat in the console
 
   // ----- Discord -----
   "discord": {
@@ -40,9 +36,9 @@
     "playerRadius": 32,        // alert when a player is closer than this
     "mobRadius": 10,           // alert when a hostile mob is closer than this
     "events": {                // true = send this alert
-      "join": true, "leave": true, "rejoin": true,
+      "join": true, "leave": true,
       "health": true, "food": true, "attack": true,
-      "mob": true, "player": true, "move": false, "chat": true, "problem": true
+      "mob": true, "player": true, "move": false, "chat": false, "problem": true
     }
   }
 }

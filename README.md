@@ -1,16 +1,18 @@
-# Its Bot Panel v4.4
+# Its Bot Panel v4.5
 Made by Mayank Keer.
 
 ## Start
-- Linux / VPS / Termux: `bash install.sh`  |  Docker / Railway: use the Dockerfile  |  or `npm install && npm start`
-- Panel: `http://localhost:3000` (port via `PORT`). Optional password: `PANEL_PASSWORD` or `panel.json`.
+`bash install.sh` (Linux / VPS / Termux), the Dockerfile (Docker / Railway), or `npm install && npm start`. Panel: `http://localhost:3000` (`PORT` variable). Logo: `logo.png`.
 
-## Setup
-1. Open `bot1.json`, set `host` and `username`. Bots 2 and 3 have their own files (`bot2.json`, `bot3.json`).
-2. Open the panel, pick a bot on the left (bottom on phones) and press Start.
-3. Logo: put your file next to server.js as `logo.png` (or .svg / .jpg / .webp). It shows top-left.
+## Settings
+- `panel.json`: the server for ALL bots (`server`), the shifts (`rotation`), radar range, optional password.
+- `bot1.json` ... `bot3.json`: what each bot does (username, auth, version, roaming radius, sprint, jump, mob avoidance, afk, auto eat, message, Discord events).
 
-## Panel
-- Left: console (refreshes every second) with a command box. Right: radar (players blue, hostile mobs red, animals yellow) and controls. Bottom: live details.
-- Everything the bot does is set in its json file: roaming (100 block radius, sprint, jumps), running away from mobs, anti-AFK, auto eat, fight, chat message, rejoin, Discord alerts.
-- The bot joins with the right Minecraft version by itself (1.8 up to the newest the installed mineflayer supports). No RAM or disk limits are set by the panel.
+## Shifts
+One bot stays `stayMinutes` (60). Then the next bot joins first; after `overlapSeconds` both are online, then the old one leaves, so the server never goes empty. If the next bot cannot join, the current one stays and the engine keeps trying. At every time in `groupTimes` (default 00:00 and 12:00, clock = `timezone`) ALL bots join for `groupMinutes`, then the shifts start again with bot 1. There is no rejoin timer: a bot that should be online reconnects by itself.
+Start / Stop buttons enable / disable a bot (a disabled bot leaves and is skipped).
+
+## Console
+- Plain text = chat. `/command` = Minecraft command. `!command` = panel command: `!help` lists them (`!status !pos !hp !players !nearby !inv !version !shift !rotate !group !roam !sprint !goto !look !restart !start !stop !clear !ai`).
+- Logs button (shield icon): every problem with cause and fix, and the AI doctor (explains in English). Set `ANTHROPIC_API_KEY` for AI answers; without it a built-in analysis is used.
+- Auto-fixes: version detection and fallback, /register + /login, invalid usernames, throttling, AFK kicks, offline / starting server (waits and joins when it is up).

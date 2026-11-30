@@ -1,6 +1,20 @@
-// Panel settings
+// Panel settings (common for all bots)
 {
   "title": "Its Bot Panel",
-  "password": "",              // "" = open panel, or write a password
-  "radarRange": 48             // radar range in blocks (8 - 128)
+  "password": "",                                   // "" = open panel, or write a password
+  "server": "ITS-FRIEND-ONLY-SMP.aternos.me:37984", // every bot joins this server (ip:port)
+  "radarRange": 48,                                 // radar range in blocks (8 - 128)
+
+  // Shifts: one bot stays, the next joins BEFORE it leaves, so the server never goes empty.
+  "rotation": {
+    "enabled": true,
+    "stayMinutes": 60,                              // how long each bot stays
+    "overlapSeconds": 20,                           // both bots are online together for this long
+    "groupTimes": ["00:00", "12:00"],               // at these times ALL bots join together (24h clock)
+    "groupMinutes": 60,                             // ...and stay together this long, then the shifts restart
+    "timezone": "Asia/Kolkata"                      // clock used for groupTimes ("" = machine time)
+  },
+
+  // AI doctor (Logs tab): set ANTHROPIC_API_KEY for AI answers; works without it too
+  "ai": { "model": "claude-sonnet-5-5" }
 }

@@ -1,13 +1,12 @@
-// Bot 3 - everything this bot does is controlled here. Save, then press Restart in the panel.
+// Bot 3 - everything this bot does is controlled here. Save the file; changes apply the next time the bot joins.
+// The server IP, shifts and group times are common for all bots: see panel.json.
 {
   "name": "Bot 3",
-  "host": "",                  // server IP or domain ("play.example.com" or "play.example.com:25566")
-  "port": 25565,
   "username": "AFKBot3",       // offline: bot name  |  microsoft: account e-mail
   "auth": "offline",           // "offline" (cracked) or "microsoft" (premium)
   "version": "",               // "" = automatic, or "1.21.4", "26.1" ...
   "password": "",              // /register + /login password ("" = made automatically)
-  "joinCommands": [],          // e.g. ["/server survival"]
+  "joinCommands": [],          // sent after joining, e.g. ["/server survival"]
 
   // ----- movement -----
   "roam": true,                // walk around randomly inside the radius
@@ -28,10 +27,7 @@
   // ----- chat -----
   "message": "",               // sent regularly ("" = none)
   "messageEverySeconds": 300,
-
-  // ----- reconnect -----
-  "rejoin": true,
-  "rejoinSeconds": 10,
+  "chat": { "showInConsole": false },   // true = show server chat in the console
 
   // ----- Discord -----
   "discord": {
@@ -40,9 +36,9 @@
     "playerRadius": 32,        // alert when a player is closer than this
     "mobRadius": 10,           // alert when a hostile mob is closer than this
     "events": {                // true = send this alert
-      "join": true, "leave": true, "rejoin": true,
+      "join": true, "leave": true,
       "health": true, "food": true, "attack": true,
-      "mob": true, "player": true, "move": false, "chat": true, "problem": true
+      "mob": true, "player": true, "move": false, "chat": false, "problem": true
     }
   }
 }
