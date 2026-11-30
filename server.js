@@ -27,7 +27,7 @@ function parseJSONC(t){let o='',i=0,q=false;
   o+=c;i++}
  return JSON.parse(o.replace(/,(\s*[}\]])/g,'$1'))}
 // ---------- panel.json (panel-wide settings) ----------
-const PDEF={title:'Its Bot Panel',password:'',passwordSalt:'',ramLimitMB:0,radarRange:32,maxLogLines:500};
+const PDEF={title:'Its Bot Panel',password:'',passwordSalt:'',radarRange:32,maxLogLines:500};
 const isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const merge=(a,b)=>{const o={...a};for(const k in b)o[k]=isO(b[k])&&isO(a[k])?merge(a[k],b[k]):b[k];return o};
 let PCFG=PDEF;function loadPanel(){try{PCFG=merge(PDEF,parseJSONC(fs.readFileSync(path.join(CDIR,'panel.json'),'utf8')))}catch{PCFG=PDEF}}
@@ -38,12 +38,13 @@ const DEFAULTS={name:'',enabled:true,autostart:true,host:'',port:25565,username:
  versionAuto:{enabled:true,pingTimeoutMs:6000,tryAllVersions:true,minVersion:'1.8',maxVersion:'',preferred:[]},
  chat:{showInConsole:true,keywords:[]},
  autoEat:{enabled:true,startAt:14,preferred:[],avoid:['rotten_flesh','spider_eye','pufferfish','poisonous_potato']},
+ avoidMobs:{enabled:true,distance:8},
  combat:{enabled:false,attackMobs:true,attackPlayers:false,ignorePlayers:[],range:4,cooldownMs:600,equipWeapon:true},
 
  joinCommands:[],joinCommandDelayMs:1500,
  authMe:{enabled:true,password:'',email:'',autoRegister:true,autoLogin:true,maxLoginTries:3},
  afk:{enabled:true,minSeconds:10,maxSeconds:30,forward:true,jump:true,forwardMs:150,returnBack:true,lookAround:false,lookIntervalSeconds:5,swing:false,sneak:false},
- roam:{enabled:true,radius:100,stepMin:8,stepMax:24,pauseMinSeconds:3,pauseMaxSeconds:12,sprint:false,canDig:false,canPlace:false,parkour:false,avoidWater:true,maxDropDown:3,thinkTimeoutMs:5000,centerX:null,centerZ:null,giveUpSeconds:25},
+ roam:{enabled:true,radius:100,stepMin:8,stepMax:24,pauseMinSeconds:3,pauseMaxSeconds:12,sprint:true,jump:true,canDig:false,canPlace:false,parkour:false,avoidWater:true,maxDropDown:3,thinkTimeoutMs:5000,centerX:null,centerZ:null,giveUpSeconds:25},
  autoMessage:{enabled:false,text:'',messages:[],random:false,everySeconds:300},
  reconnect:{enabled:true,delaySeconds:10},
  discord:{webhook:'',username:'Its Bot Panel',avatarUrl:'',mentionUserId:'',playerRadius:32,mobRadius:10,moveThreshold:15,events:{}}};
@@ -53,9 +54,9 @@ function loadAll(){loadPanel();let files=[];
  cfgs=files.map(f=>{const id=f.replace(/\.json$/i,'');let c,err='';
   try{const raw=parseJSONC(fs.readFileSync(path.join(CDIR,f),'utf8')),fl={};
    // simple config: on/off switches (roam, afk, autoEat, fight) and short keys are mapped onto the internal settings
-   for(const k of['roam','afk','autoEat','fight','rejoin'])if(typeof raw[k]==='boolean'){fl[k]=raw[k];delete raw[k]}
+   for(const k of['roam','afk','autoEat','fight','rejoin','sprint','jump','avoidMobs'])if(typeof raw[k]==='boolean'){fl[k]=raw[k];delete raw[k]}
    c=merge(DEFAULTS,raw);
-   if('roam'in fl)c.roam.enabled=fl.roam;if('afk'in fl)c.afk.enabled=fl.afk;if('autoEat'in fl)c.autoEat.enabled=fl.autoEat;if('fight'in fl)c.combat.enabled=fl.fight;if('rejoin'in fl)c.reconnect.enabled=fl.rejoin;
+   if('roam'in fl)c.roam.enabled=fl.roam;if('afk'in fl)c.afk.enabled=fl.afk;if('autoEat'in fl)c.autoEat.enabled=fl.autoEat;if('fight'in fl)c.combat.enabled=fl.fight;if('rejoin'in fl)c.reconnect.enabled=fl.rejoin;if('sprint'in fl)c.roam.sprint=fl.sprint;if('jump'in fl)c.roam.jump=fl.jump;if('avoidMobs'in fl)c.avoidMobs.enabled=fl.avoidMobs;if(raw.fleeDistance!=null)c.avoidMobs.distance=+raw.fleeDistance||8;
    if(raw.radius!=null)c.roam.radius=+raw.radius||100;if(raw.centerX!=null)c.roam.centerX=raw.centerX;if(raw.centerZ!=null)c.roam.centerZ=raw.centerZ;
    if(raw.password!=null)c.authMe.password=String(raw.password);if(raw.rejoinSeconds!=null)c.reconnect.delaySeconds=+raw.rejoinSeconds||10;
    if(raw.webhook!=null)c.discord.webhook=String(raw.webhook);if(raw.message!=null){c.autoMessage.text=String(raw.message);c.autoMessage.enabled=!!raw.message}
@@ -146,20 +147,7 @@ function safeName(u){let n=String(u||'').trim().replace(/[^A-Za-z0-9_]/g,'_').sl
 // stable password for auto /register + /login (same on every redeploy, no storage needed). Set authMe.password to choose your own.
 function authPass(c){const A=c.authMe||{};if(A.password)return String(A.password);
  return 'Bp'+crypto.createHash('sha256').update(String(PCFG.passwordSalt||'its-bot-panel')+'|'+String(c.username).toLowerCase()+'|'+String(c.host).toLowerCase()).digest('hex').slice(0,12)+'!1'}
-// memory limit: panel.json value, else container limit (cgroup), else machine RAM
-function ramLimit(){if(+PCFG.ramLimitMB>0)return +PCFG.ramLimitMB;if(ramLimit.v)return ramLimit.v;let v=os.totalmem()/1048576;
- for(const f of['/sys/fs/cgroup/memory.max','/sys/fs/cgroup/memory/memory.limit_in_bytes']){try{const n=+fs.readFileSync(f,'utf8').trim();if(n>0&&n<64*1073741824)v=Math.min(v,n/1048576)}catch{}}return ramLimit.v=Math.round(v)}
-setInterval(()=>{const m=process.memoryUsage().rss/1048576,L=ramLimit();if(m>L*.88){if(global.gc)global.gc();diag('_panel','mem','warn','Memory is almost full',Math.round(m)+' MB used of '+L+' MB.','Auto-fix: garbage collection was forced. If it keeps happening use viewDistance "tiny", fewer bots, or a bigger plan.',!!global.gc)}},30000);
 if(DEPFIX)diag('_panel','dep',DEPFIX.startsWith('ERR:')?'error':'info','Dependencies',DEPFIX.replace(/^ERR:/,''),DEPFIX.startsWith('ERR:')?'Check the build log; run "npm install" in the project folder.':'',!DEPFIX.startsWith('ERR:'));
-// ---------- RAM / storage stats ----------
-const MB=1048576;let DISK={usedMB:0,freeGB:null,totalGB:null,t:0};
-function dirSize(d,depth=0){let n=0;try{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())n+=depth<6?dirSize(p,depth+1):0;else try{n+=fs.statSync(p).size}catch{}}}catch{}return n}
-function refreshDisk(){if(Date.now()-DISK.t<60000)return DISK;DISK.t=Date.now();
- try{DISK.usedMB=Math.round(dirSize(__dirname)/MB);if(DDIR!==__dirname)DISK.usedMB+=Math.round(dirSize(DDIR)/MB)}catch{}
- try{const f=fs.statfsSync(__dirname);DISK.freeGB=+(f.bavail*f.bsize/1073741824).toFixed(1);DISK.totalGB=+(f.blocks*f.bsize/1073741824).toFixed(1)}catch{}
- return DISK}
-// the panel runs all bots in ONE node process, so each running bot gets an equal share of the process memory
-function ramFor(id){const run=cfgs.filter(c=>R(c.id).bot).length,rss=process.memoryUsage().rss/MB;return R(id).bot?+(rss/Math.max(1,run)).toFixed(0):0}
 // ---------- radar: where players / hostile mobs / animals are around the bot (cheap: no block scanning) ----------
 const ANIMAL=new Set(['mob','animal','passive','ambient','water_creature','living','hostile']);
 const nice=n=>String(n||'?').replace(/_/g,' ').replace(/\b\w/g,x=>x.toUpperCase());
@@ -170,14 +158,14 @@ function radar(id){const r=R(id),bot=r.bot;if(!bot||!bot.entity)return{offline:t
  ents.sort((a,b)=>a.d-b.d);return{range:rg,yaw:bot.entity.yaw,pos:fp(me),ents:ents.slice(0,80)}}
 // ---------- state for the panel (never includes host/webhook) ----------
 function view(c){const r=R(c.id),b=r.bot,e=b&&b.entity,v={id:c.id,name:c.name,username:c.username,roamOn:!!(c.roam&&c.roam.enabled),file:c.file,err:c.err,enabled:c.enabled,status:c.err&&!r.bot?'config':r.status,
- dn:(r.diag||[]).length,dsev:(r.diag||[]).filter(x=>Date.now()-x.t<600000&&x.sev==='error').length,pos:e?fp(e.position):null,roaming:!!r.roaming,roamPaused:!!r.roamPause,ramMB:ramFor(c.id),health:b&&b.health!=null?Math.round(b.health):null,food:b&&b.food!=null?b.food:null,players:0,plist:[],inv:[],nearby:[],slot:b?b.quickBarSlot:0,
+ dn:(r.diag||[]).length,dsev:(r.diag||[]).filter(x=>Date.now()-x.t<600000&&x.sev==='error').length,pos:e?fp(e.position):null,roaming:!!r.roaming,roamPaused:!!r.roamPause,health:b&&b.health!=null?Math.round(b.health):null,food:b&&b.food!=null?b.food:null,players:0,plist:[],inv:[],nearby:[],slot:b?b.quickBarSlot:0,
  ver:(b&&b.version)||(r.verSel&&r.verSel!=='auto'?r.verSel:'')||'',srv:r.pg?r.pg.name+(r.pg.online!=null?' · '+r.pg.online+'/'+r.pg.max+' online':''):'',auth:String(c.auth||'offline'),realName:(b&&b.username)||'',
- up:r.since&&r.status==='online'?Math.floor((Date.now()-r.since)/1000):0,reconnects:r.reconnects,ping:b&&b.player?b.player.ping:null};
+ up:r.since&&r.status==='online'?Math.floor((Date.now()-r.since)/1000):0,act:r.fleeing?'Fleeing':r.eating?'Eating':!b?'-':r.manualUntil>Date.now()?'Manual':r.roamPause?'Idle':r.roaming?'Roaming':'Resting',dim:b&&b.game&&b.game.dimension?String(b.game.dimension).replace('minecraft:','').replace(/_/g,' '):'',reconnects:r.reconnects,ping:b&&b.player?b.player.ping:null};
  if(b&&b.players){const n=Object.keys(b.players);v.players=n.length;v.plist=n.slice(0,60)}
  if(e){try{v.inv=b.inventory.items().map(i=>({n:i.name,c:i.count,s:i.slot}));
   v.nearby=Object.values(b.entities).filter(x=>x!==e&&(x.type==='player'||HOSTILE.has(x.name))).map(x=>({n:x.username||x.name,t:x.type,d:+x.position.distanceTo(e.position).toFixed(1),p:fp(x.position)})).sort((a,b)=>a.d-b.d).slice(0,15)}catch{}}
  return v}
-function sysInfo(){const dk=refreshDisk();return{title:PCFG.title,dn:(R('_panel').diag||[]).length,ramLimitMB:ramLimit(),rssMB:Math.round(process.memoryUsage().rss/MB),diskUsedMB:dk.usedMB,diskFreeGB:dk.freeGB,diskTotalGB:dk.totalGB}}
+function sysInfo(){return{title:PCFG.title}}
 // ---------- bot logic ----------
 const clr=r=>{r.timers.forEach(t=>{clearInterval(t);clearTimeout(t)});r.timers=[]};
 const pulse=(bot,k,ms)=>{bot.setControlState(k,true);setTimeout(()=>{try{bot.setControlState(k,false)}catch{}},ms)};
@@ -193,9 +181,9 @@ function afk(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot)return;
   r.timers.push(setTimeout(step,nx()))}
  const m=c.autoMessage;const pool=()=>{const mm=(cfg(id)||c).autoMessage;const l=(Array.isArray(mm.messages)?mm.messages:[]).map(String).filter(Boolean);if(mm.text)l.unshift(String(mm.text));return l};let mi=0;
  if(m.enabled&&pool().length&&+m.everySeconds>0)r.timers.push(setInterval(()=>{const l=pool(),mm=(cfg(id)||c).autoMessage;if(r.bot&&l.length)r.bot.chat((mm.random?l[Math.floor(Math.random()*l.length)]:l[mi++%l.length]).slice(0,256))},Math.max(5,+m.everySeconds)*1000))}
-function ensurePF(id){const c=cfg(id),r=R(id),bot=r.bot;if(!pathfinderLib||!bot||!c)return false;if(r.pf)return true;const{pathfinder,Movements}=pathfinderLib,o=c.roam||{};
+function ensurePF(id){const c=cfg(id),r=R(id),bot=r.bot;if(!pathfinderLib||!bot||!c||r.pfFail)return false;if(r.pf)return true;const{pathfinder,Movements}=pathfinderLib,o=c.roam||{};
  try{bot.loadPlugin(pathfinder);const mv=new Movements(bot);mv.canDig=!!o.canDig;mv.allow1by1towers=!!o.canPlace;mv.allowSprinting=!!o.sprint;mv.allowParkour=!!o.parkour;mv.liquidCost=o.avoidWater!==false?100:1;mv.maxDropDown=+o.maxDropDown||3;bot.pathfinder.thinkTimeout=+o.thinkTimeoutMs||5000;if(!o.canPlace)mv.scafoldingBlocks=[];bot.pathfinder.setMovements(mv);r.pf=true;return true}
- catch(e){log(id,'Pathfinder setup error: '+e.message);return false}}
+ catch(e){r.pfFail=true;log(id,'Pathfinder setup error: '+e.message);return false}}
 // ---------- extra features from the config: go-to point, auto eat, combat, avoid mobs, sleep, look around ----------
 const SWORDS=['netherite_sword','diamond_sword','iron_sword','stone_sword','golden_sword','wooden_sword'];
 function extras(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot)return;const L=()=>cfg(id)||c,alive=()=>r.bot===bot&&bot.entity;
@@ -212,6 +200,11 @@ function extras(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot)return;const L
   if(Date.now()-(r.lastHit||0)<(+K.cooldownMs||600))return;r.lastHit=Date.now();
   if(K.equipWeapon!==false){const w=SWORDS.map(n=>bot.inventory.items().find(i=>i.name===n)).find(Boolean);if(w&&(!bot.heldItem||bot.heldItem.name!==w.name))bot.equip(w,'hand').catch(()=>{})}
   bot.lookAt(t.e.position.offset(0,(t.e.height||1.6)*.8,0),true);bot.attack(t.e)},250);
+ // run away from hostile mobs, sprinting (off while 'fight' is on)
+ every(()=>{const M=L().avoidMobs,K=L().combat;if(!M||!M.enabled||(K&&K.enabled)||r.fleeing)return;const d=Math.max(3,+M.distance||8),t=near(bot,e=>HOSTILE.has(e.name)||e.type==='hostile',d);if(!t||!ensurePF(id))return;
+  r.fleeing=true;try{bot.setControlState('sprint',true);bot.pathfinder.setGoal(new pathfinderLib.goals.GoalInvert(new pathfinderLib.goals.GoalFollow(t.e,d+10)),true)}catch{}
+  if(Date.now()-(r.fleeLog||0)>15000){r.fleeLog=Date.now();log(id,'Running away from '+nice(t.e.displayName||t.e.name)+' ('+Math.round(t.d)+' m)','warn')}
+  setTimeout(()=>{r.fleeing=false;try{bot.pathfinder.setGoal(null);bot.setControlState('sprint',false)}catch{}},3000)},600);
  // look around on its own timer
  every(()=>{const a=L().afk;if(!a||!a.enabled||!a.lookAround||r.roaming)return;bot.look(Math.random()*Math.PI*2,(Math.random()-.5)*.8,false)},Math.max(1,+c.afk.lookIntervalSeconds||5)*1000)}
 // ---------- random roaming inside a radius (default 100 blocks) ----------
@@ -221,8 +214,9 @@ function roam(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot||!c.roam.enabled
  const hp=bot.entity.position;r.home={x:c.roam.centerX!=null?+c.roam.centerX:hp.x,z:c.roam.centerZ!=null?+c.roam.centerZ:hp.z};
  log(id,'Roam on: radius '+c.roam.radius+' around '+Math.round(r.home.x)+', '+Math.round(r.home.z));
  const rnd=(a,b)=>a+Math.random()*(b-a);
+ if(c.roam.jump!==false)r.timers.push(setInterval(()=>{if(r.roaming&&!r.fleeing&&bot.entity&&Math.random()<.4)pulse(bot,'jump',250)},2500));
  const next=()=>{if(r.bot!==bot||!bot.entity)return;const L=cfg(id)||c,o=L.roam;if(!o.enabled){r.roaming=false;return}
-  if(r.roamPause||r.eating||Date.now()<(r.manualUntil||0)){r.timers.push(setTimeout(next,3000));return}
+  if(r.roamPause||r.eating||r.fleeing||Date.now()<(r.manualUntil||0)){r.timers.push(setTimeout(next,3000));return}
   const R0=Math.max(5,+o.radius||100),lo=Math.max(2,+o.stepMin||8),hi=Math.max(lo,+o.stepMax||24),me=bot.entity.position;
   let tx,tz;for(let i=0;i<12;i++){const a=Math.random()*Math.PI*2,d=rnd(lo,hi);tx=me.x+Math.cos(a)*d;tz=me.z+Math.sin(a)*d;
    if(Math.hypot(tx-r.home.x,tz-r.home.z)<=R0)break;if(i===11){tx=r.home.x+rnd(-R0/3,R0/3);tz=r.home.z+rnd(-R0/3,R0/3)}}
@@ -281,7 +275,7 @@ function start(id,manual){loadAll();const c=cfg(id),r=R(id);if(!c)return;if(manu
  if(c.err){log(id,c.err);r.status='config';r.want=false;diag(id,'cfg','error','Config needs attention',c.err,'Edit '+c.file+' (or set the BOT'+(id.replace(/\D/g,'')||'1')+'_HOST / BOT'+(id.replace(/\D/g,'')||'1')+'_USERNAME variables), then press Reload configs.',false);return}
  r.want=true;if(r.bot||r.starting)return;r.status='connecting';r.lastKick='';r.ready=false;r.starting=true;
  resolveVersion(id,c,r).then(v=>{r.starting=false;if(r.want&&!r.bot)launch(id,v)}).catch(e=>{r.starting=false;log(id,'Version check failed: '+e.message);if(r.want&&!r.bot)launch(id,'')})}
-function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.pf=false;r.eating=false;r.verSel=ver||'auto';
+function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.pf=false;r.pfFail=false;r.eating=false;r.verSel=ver||'auto';
  const au=String(c.auth||'offline').toLowerCase();
  // FIX: mineflayer defaults to online (Microsoft/Mojang) login when "auth" is missing, which makes cracked/offline bots fail to join.
  let un=c.username.trim();if(au==='offline'){const sn=safeName(un);if(sn!==un){diag(id,'uname','warn','Username was invalid','"'+un+'" is not allowed in Minecraft (3-16 letters, numbers, underscore).','Auto-fix: using "'+sn+'" instead. Change "username" in the config to remove this notice.',true);un=sn}}
@@ -331,7 +325,7 @@ function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.p
    r.status='reconnecting';r.wasDown=true;r.reconnects++;log(id,'Reconnecting in '+d+'s');
    notify(id,'rejoin',`⏳ Auto-rejoin in ${d}s`,0xfaa61a);setTimeout(()=>{if(r.want&&!r.bot)start(id)},d*1000)}
   else{r.status='stopped';r.want=false;log(id,'Stopped')}
-  bot.removeAllListeners();r.last=null;r.roaming=false;if(global.gc)setTimeout(()=>global.gc(),2000)})}
+  bot.removeAllListeners();r.last=null;r.roaming=false})}
 function stop(id){const r=R(id);r.want=false;clr(r);if(r.bot)r.bot.quit();else r.status='stopped'}
 const KEYS=['forward','back','left','right','jump','sprint','sneak'];
 function ctl(bot,b){try{if(bot.pathfinder)bot.pathfinder.setGoal(null)}catch{}
@@ -354,6 +348,7 @@ http.createServer(async(q,s)=>{
  const u=q.url.split('?')[0],json=(o,c=200,h={})=>{s.writeHead(c,{'Content-Type':'application/json',...h});s.end(JSON.stringify(o))};
  try{
  if(u==='/'||u==='/index.html'){s.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return s.end(fs.readFileSync(path.join(__dirname,'index.html')))}
+ if(u==='/logo'){const MT={'.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif'};for(const n of['logo.png','logo.svg','logo.jpg','logo.jpeg','logo.webp','logo.gif'])for(const dr of[CDIR,__dirname]){const f=path.join(dr,n);if(fs.existsSync(f)){s.writeHead(200,{'Content-Type':MT[path.extname(n)],'Cache-Control':'no-cache'});return s.end(fs.readFileSync(f))}}return json({error:'no logo'},404)}
  if(u==='/api/login'&&q.method==='POST'){const b=await body(q),ip=q.socket.remoteAddress,f=fails[ip]||{n:0,t:0};
   if(f.n>=5&&Date.now()-f.t<60000)return json({error:'Too many attempts, wait 1 minute'},429);
   if(PASS&&okpw(b.password||'')){const t=crypto.randomBytes(24).toString('hex');sess.set(t,Date.now()+30*864e5);delete fails[ip];return json({ok:1},200,{'Set-Cookie':'ibp='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000'})}

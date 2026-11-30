@@ -1,6 +1,6 @@
-// Panel settings.
+// Panel settings
 {
   "title": "Its Bot Panel",
-  "password": "",             // "" = no login screen, or write a password (PANEL_PASSWORD variable also works)
-  "radarRange": 32            // radar range in blocks (8 - 128)
+  "password": "",              // "" = open panel, or write a password
+  "radarRange": 48             // radar range in blocks (8 - 128)
 }

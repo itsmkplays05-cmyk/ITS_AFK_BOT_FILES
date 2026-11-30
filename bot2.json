@@ -1,26 +1,48 @@
-// Bot 2 settings. Only these are needed. Save the file, then press Restart on the bot.
+// Bot 2 - everything this bot does is controlled here. Save, then press Restart in the panel.
 {
   "name": "Bot 2",
-  "host": "",                 // server IP or domain, e.g. "play.example.com" or "play.example.com:25566"
+  "host": "",                  // server IP or domain ("play.example.com" or "play.example.com:25566")
   "port": 25565,
-  "username": "AFKBot2",      // offline: bot name   |   microsoft: your account e-mail
-  "auth": "offline",          // "offline" (cracked, default)  or  "microsoft" (premium)
-  "version": "",              // "" = automatic (recommended), or e.g. "1.21.4" / "26.1"
-  "password": "",             // /register + /login password ("" = made automatically)
-  "joinCommands": [],         // sent after joining, e.g. ["/server survival"]
+  "username": "AFKBot2",       // offline: bot name  |  microsoft: account e-mail
+  "auth": "offline",           // "offline" (cracked) or "microsoft" (premium)
+  "version": "",               // "" = automatic, or "1.21.4", "26.1" ...
+  "password": "",              // /register + /login password ("" = made automatically)
+  "joinCommands": [],          // e.g. ["/server survival"]
 
-  "roam": true,               // walk around randomly
-  "radius": 100,              // roam radius in blocks
-  "centerX": null,            // null = roam around the spawn point
+  // ----- movement -----
+  "roam": true,                // walk around randomly inside the radius
+  "radius": 100,               // blocks
+  "centerX": null,             // null = around the spawn point
   "centerZ": null,
-  "afk": true,                // small jumps / steps so the server does not kick for AFK
-  "jumpEverySeconds": 10,     // anti-AFK action about every N seconds
-  "autoEat": true,
-  "fight": false,             // attack hostile mobs that come close
+  "sprint": true,              // run while walking
+  "jump": true,                // random jumps while walking
+  "avoidMobs": true,           // run away (sprinting) from hostile mobs
+  "fleeDistance": 8,           // start running when a mob is this close
+  "fight": false,              // true = fight mobs instead of running away
 
-  "message": "",              // chat message sent regularly ("" = none)
+  // ----- when standing still -----
+  "afk": true,                 // small jumps / steps against AFK kick
+  "jumpEverySeconds": 10,
+  "autoEat": true,
+
+  // ----- chat -----
+  "message": "",               // sent regularly ("" = none)
   "messageEverySeconds": 300,
-  "rejoin": true,             // join again after a disconnect
+
+  // ----- reconnect -----
+  "rejoin": true,
   "rejoinSeconds": 10,
-  "webhook": ""               // Discord webhook URL for alerts ("" = off)
+
+  // ----- Discord -----
+  "discord": {
+    "webhook": "",             // webhook URL ("" = off)
+    "mentionUserId": "",       // your Discord user ID, to get pinged on danger
+    "playerRadius": 32,        // alert when a player is closer than this
+    "mobRadius": 10,           // alert when a hostile mob is closer than this
+    "events": {                // true = send this alert
+      "join": true, "leave": true, "rejoin": true,
+      "health": true, "food": true, "attack": true,
+      "mob": true, "player": true, "move": false, "chat": true, "problem": true
+    }
+  }
 }

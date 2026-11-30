@@ -36,10 +36,10 @@ say "[3/5] Fetching panel files from GitHub ($REPO)"
 mkdir -p "$APP" "$DATA"
 SRC=""; [ -f "${BASH_SOURCE[0]:-}" ] && SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -n "$SRC" ] && [ "$SRC" != "$APP" ] && [ -f "$SRC/server.js" ] && [ -f "$SRC/index.html" ] && [ -z "$FORCE_GITHUB" ]; then
-  cp -f "$SRC"/server.js "$SRC"/logger.js "$SRC"/index.html "$SRC"/package.json "$APP"/; cp -f "$SRC"/bot*.json "$SRC"/panel.json "$APP"/ 2>/dev/null || true
+  cp -f "$SRC"/server.js "$SRC"/logger.js "$SRC"/index.html "$SRC"/package.json "$APP"/; cp -f "$SRC"/bot*.json "$SRC"/panel.json "$SRC"/logo.* "$APP"/ 2>/dev/null || true
 else
   T=$(mktemp -d); curl -fsSL --retry 3 "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$T" --strip-components=1
-  cp -f "$T"/server.js "$T"/logger.js "$T"/index.html "$T"/package.json "$APP"/; cp -f "$T"/bot*.json "$T"/panel.json "$APP"/ 2>/dev/null || true; rm -rf "$T"
+  cp -f "$T"/server.js "$T"/logger.js "$T"/index.html "$T"/package.json "$APP"/; cp -f "$T"/bot*.json "$T"/panel.json "$T"/logo.* "$APP"/ 2>/dev/null || true; rm -rf "$T"
 fi
 printf 'REPO=%s\nBRANCH=%s\n' "$REPO" "$BRANCH" > "$DATA/install.env"
 
@@ -60,7 +60,7 @@ export DATA_DIR=/var/lib/itsbotpanel PORT=$(cat /var/lib/itsbotpanel/port 2>/dev
 L=/var/log/itsbotpanel.log; cd /opt/itsbotpanel
 while true; do
   [ "$(stat -c%s $L 2>/dev/null || echo 0)" -gt 5000000 ] && : > $L
-  node --max-old-space-size=512 --expose-gc server.js >> $L 2>&1; sleep 3
+  node server.js >> $L 2>&1; sleep 3
 done
 RUN
 chmod +x /usr/local/bin/itspanel-run
@@ -97,7 +97,7 @@ Wants=network-online.target
 WorkingDirectory=$APP
 Environment=DATA_DIR=$DATA
 Environment=PORT=$PORT
-ExecStart=/usr/local/bin/node --max-old-space-size=512 --expose-gc $APP/server.js
+ExecStart=/usr/local/bin/node $APP/server.js
 Restart=always
 RestartSec=3
 [Install]
