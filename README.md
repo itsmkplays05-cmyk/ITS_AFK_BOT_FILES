@@ -9,6 +9,7 @@ Made by Mayank Keer.
 - `bot1.json` ... `bot3.json` (only these 3 bots are used): ITS_GG_1, ITS_GG_2, ITS_GG_3.
 
 ## What the bots do
-- After joining a bot stands still for `joinWaitSeconds` (5-10 s), then roams inside the 100 block radius (sprint, jumps, runs from mobs). If the server keeps correcting its position, it stops, turns sprint off and continues calmly.
+- After joining a bot stands still (physics paused, nothing is sent) for `joinWaitSeconds` (default 15 s) and until the chunks are loaded, then roams inside the 100 block radius like a normal player (pauses, look-around, jumps, sprint, runs from mobs).
+- Invalid movement packets (NaN / huge values) are blocked before they reach the server. If the server still rejects the movement, the bot waits longer, stops sprinting and jumping, and tries again by itself. It never sprints when hungry.
 - Shifts: one bot per hour, the next joins before the old one leaves. Once every 24 h (`groupTimes`, default 00:00) all three play together for 1 hour, then the shifts start again.
-- Console: text = chat, `/cmd` = Minecraft command, `!help` = panel commands, `@...` or the sparkle button = tell the built-in AI what to do (Hindi / English): join all for 1 hour, go to coordinates, why not joining, normal. No API key is used anywhere.
+- Console: text = chat, `/cmd` = Minecraft command, `!help` = panel commands (`!test`, `!group <minutes>`, `!rotate`, `!goto x y z` ...). Header buttons: enable / reconnect / disable, show server chat, copy, clear.

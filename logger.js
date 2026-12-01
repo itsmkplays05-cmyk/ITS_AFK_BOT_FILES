@@ -87,7 +87,7 @@ class BotLogger extends EventEmitter {
     e.n = ++this.seq;
     this.lines.push(e);
     if (this.lines.length > this.memoryLines) this.lines.shift();
-    this.buf.push(JSON.stringify(e) + '\n');
+    if (this.file) this.buf.push(JSON.stringify(e) + '\n');
     this.emit('line', e);
   }
 
