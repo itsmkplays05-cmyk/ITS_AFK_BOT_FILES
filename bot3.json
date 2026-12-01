@@ -1,10 +1,11 @@
 // Bot 3 - everything this bot does is controlled here. Save the file; changes apply the next time the bot joins.
 // The server IP, shifts and group times are common for all bots: see panel.json.
 {
-  "name": "Bot 3",
-  "username": "AFKBot3",       // offline: bot name  |  microsoft: account e-mail
+  "name": "ITS_GG_3",
+  "username": "ITS_GG_3",       // offline: bot name  |  microsoft: account e-mail
   "auth": "offline",           // "offline" (cracked) or "microsoft" (premium)
   "version": "",               // "" = automatic, or "1.21.4", "26.1" ...
+  "joinWaitSeconds": 8,        // stand still this long after joining (5-10), then start moving
   "password": "",              // /register + /login password ("" = made automatically)
   "joinCommands": [],          // sent after joining, e.g. ["/server survival"]
 

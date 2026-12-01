@@ -10,11 +10,8 @@
     "enabled": true,
     "stayMinutes": 60,                              // how long each bot stays
     "overlapSeconds": 20,                           // both bots are online together for this long
-    "groupTimes": ["00:00", "12:00"],               // at these times ALL bots join together (24h clock)
+    "groupTimes": ["00:00"],                         // once every 24 h (at this time) ALL bots join together
     "groupMinutes": 60,                             // ...and stay together this long, then the shifts restart
     "timezone": "Asia/Kolkata"                      // clock used for groupTimes ("" = machine time)
-  },
-
-  // AI doctor (Logs tab): set ANTHROPIC_API_KEY for AI answers; works without it too
-  "ai": { "model": "claude-sonnet-5-5" }
+  }
 }

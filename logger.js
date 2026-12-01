@@ -28,6 +28,7 @@ class BotLogger extends EventEmitter {
   }
 
   _readAll() {
+    if (!this.file) return [];
     try {
       return fs.readFileSync(this.file, 'utf8').split('\n').filter(Boolean);
     } catch {
@@ -51,6 +52,7 @@ class BotLogger extends EventEmitter {
   }
 
   _rotate() {
+    if (!this.file) return;
     try {
       if (fs.statSync(this.file).size <= this.maxBytes) return;
       fs.writeFileSync(this.file, this._readAll().slice(-this.keepLines).join('\n') + '\n');
@@ -60,6 +62,7 @@ class BotLogger extends EventEmitter {
   }
 
   _flush() {
+    if (!this.file) return;
     if (!this.buf.length) return;
     const data = this.buf.join('');
     this.buf = [];
@@ -104,7 +107,7 @@ class BotLogger extends EventEmitter {
     this.lines = [];
     this.buf = [];
     try {
-      fs.writeFileSync(this.file, '');
+      if (this.file) fs.writeFileSync(this.file, '');
     } catch {
       /* ignore */
     }
