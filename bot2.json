@@ -33,7 +33,7 @@
 
   // ----- Discord -----
   "discord": {
-    "webhook": "",             // webhook URL ("" = off)
+    "webhook": "https://discord.com/api/webhooks/1577322538688843827/JhO_S7joCoeONZy9KC_aKEk-VCg0CgkhAWF5p6eZ1F_RJKJEql19g7N8xorQdb4wovfO",             // webhook URL ("" = off)
     "mentionUserId": "",       // your Discord user ID, to get pinged on danger
     "playerRadius": 32,        // alert when a player is closer than this
     "mobRadius": 10,           // alert when a hostile mob is closer than this
