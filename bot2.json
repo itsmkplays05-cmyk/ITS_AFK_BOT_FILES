@@ -5,7 +5,7 @@
   "username": "ITS_GG_2",       // offline: bot name  |  microsoft: account e-mail
   "auth": "offline",           // "offline" (cracked) or "microsoft" (premium)
   "version": "",               // "" = automatic, or "1.21.4", "26.1" ...
-  "joinWaitSeconds": 8,        // stand still this long after joining (5-10), then start moving
+  "joinWaitSeconds": 15,       // stand still this long after joining (5-30 s), then start moving
   "password": "",              // /register + /login password ("" = made automatically)
   "joinCommands": [],          // sent after joining, e.g. ["/server survival"]
 
@@ -29,6 +29,7 @@
   "message": "",               // sent regularly ("" = none)
   "messageEverySeconds": 300,
   "chat": { "showInConsole": false },   // true = show server chat in the console
+  "guiLogin": { "enabled": false, "items": [], "pin": "", "slots": [] },   // login menus (nLogin etc.): click items by name, type a PIN, or click slots
 
   // ----- Discord -----
   "discord": {
