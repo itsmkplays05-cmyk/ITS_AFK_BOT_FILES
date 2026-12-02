@@ -1,6 +1,6 @@
 {
   "name": "its-bot-panel",
-  "version": "4.8.0",
+  "version": "4.9.0",
   "description": "Minecraft AFK bot panel (mineflayer)",
   "main": "server.js",
   "private": true,

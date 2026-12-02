@@ -81,6 +81,7 @@ const cfg=id=>cfgs.find(c=>c.id===id);
 function LG(id){const r=R(id);if(!r.lg){try{fs.mkdirSync(DLOG,{recursive:true})}catch{}r.lg=new BotLogger(null,{memoryLines:Math.max(50,+PCFG.maxLogLines||500)})}return r.lg}
 const lvl=m=>/\[(discord|auth|diagnosis)\]/i.test(m)?'sys':/error|kicked|disconnect|died|uncaught|unhandled|fail|invalid|timeout|set "/i.test(m)?'err':/logged in|joined|rejoined|roam on|walking|sleeping/i.test(m)?'ok':/stopped|warn|reconnecting|retrying|disabled|microsoft/i.test(m)?'warn':'info';
 function log(id,m,l){LG(id).log(l||lvl(String(m)),m)}
+const DL=id=>{const r=R(id);return r.dl||(r.dl=new BotLogger(null,{memoryLines:150}))};
 const HOSTILE=new Set('zombie,skeleton,creeper,spider,cave_spider,enderman,witch,pillager,vindicator,evoker,ravager,husk,drowned,stray,phantom,blaze,ghast,wither_skeleton,slime,silverfish,guardian,hoglin,piglin_brute,warden,zombie_villager,magma_cube,vex,wither'.split(','));
 const fp=p=>[p.x,p.y,p.z].map(n=>Math.round(n)).join(', ');
 function near(bot,f,max){let b=null,bd=max;for(const e of Object.values(bot.entities)){if(e===bot.entity||!f(e))continue;const d=e.position.distanceTo(bot.entity.position);if(d<bd){bd=d;b=e}}return b&&{e:b,d:bd}}
@@ -89,17 +90,17 @@ const Q=[];let busy=false;
 async function pump(){if(busy)return;busy=true;
  while(Q.length){const it=Q[0];
   try{const r=await fetch(it.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(it.body)});
-   if(r.status===429){const j=await r.json().catch(()=>({}));await sleep((j.retry_after||2)*1000);continue}Q.shift()}
-  catch{if(++it.tries>40)Q.shift();else await sleep(15000)}
+   if(r.status===429){const j=await r.json().catch(()=>({}));await sleep((j.retry_after||2)*1000);continue}Q.shift();if(it.id)DL(it.id).log(r.ok?'ok':'err',(r.ok?'Sent: ':'Discord refused ('+r.status+'), check the webhook URL: ')+it.text)}
+  catch{if(++it.tries>40){Q.shift();if(it.id)DL(it.id).log('err','Not sent (no connection): '+it.text)}else{if(it.tries===1&&it.id)DL(it.id).log('warn','Discord not reachable, retrying: '+it.text);await sleep(15000)}}
   await sleep(1200)}
  busy=false}
 function notify(id,key,text,color=0x5865f2,cool=0,sub=''){const c=cfg(id),r=R(id);if(!c)return;
- const url=String(c.discord.webhook||'').trim();if(!url)return;if(isO(c.discord.events)&&c.discord.events[key]===false)return;
+ const url=String(c.discord.webhook||'').trim();if(isO(c.discord.events)&&c.discord.events[key]===false)return;if(!url){DL(id).log('warn','Webhook is not set - nothing is sent. Message: '+text);return}
  const k=key+sub,now=Date.now();if(cool&&r.cd[k]&&now-r.cd[k]<cool*1000)return;r.cd[k]=now;
- log(id,'[discord] '+text);
+ DL(id).log('info','Queued: '+text);
  if(Q.length>200)Q.shift();const dc=c.discord,ping=dc.mentionUserId&&['attack','health','food'].includes(key)?'<@'+String(dc.mentionUserId).replace(/\D/g,'')+'>':'';
  const body={username:String(dc.username||'Its Bot Panel'),embeds:[{title:c.name+' ('+c.username+')',description:text,color,timestamp:new Date().toISOString()}]};if(ping)body.content=ping;if(dc.avatarUrl)body.avatar_url=String(dc.avatarUrl);
- Q.push({url,tries:0,body});pump()}
+ Q.push({id,text,url,tries:0,body});pump()}
 let netUp=true;
 const probe=()=>new Promise(res=>{const s=net.connect({host:'1.1.1.1',port:53,timeout:4000});s.on('connect',()=>{s.destroy();res(true)});s.on('error',()=>res(false));s.on('timeout',()=>{s.destroy();res(false)})});
 setInterval(async()=>{const o=await probe();if(o===netUp)return;netUp=o;
@@ -107,26 +108,26 @@ setInterval(async()=>{const o=await probe();if(o===netUp)return;netUp=o;
 // ---------- diagnosis engine: explains problems in plain English, fixes what it can ----------
 function diag(id,key,sev,title,detail,fix,auto){const r=R(id),now=Date.now();r.dg=r.dg||{};if(r.dg[key]&&now-r.dg[key]<60000)return;r.dg[key]=now;
  const e={t:now,time:new Date(now).toLocaleTimeString(),sev,title,detail,fix:fix||'',auto:!!auto};(r.diag=r.diag||[]).push(e);if(r.diag.length>50)r.diag.shift();
- if(id!=='_panel')log(id,'Problem: '+title+(fix?' - '+fix:''),sev==='error'?'err':sev==='warn'?'warn':'sys');else console.log('[panel] '+title+' - '+detail);
- if(sev!=='info'&&id!=='_panel')notify(id,'problem','\u26a0\ufe0f '+title+(fix?'\n'+fix:''),0xfaa61a);}
+ if(id!=='_panel'&&auto){}else if(id!=='_panel')log(id,'Problem: '+title+(fix?' - '+fix:''),sev==='error'?'err':sev==='warn'?'warn':'sys');else console.log('[panel] '+title+' - '+detail);
+ if(sev!=='info'&&id!=='_panel'&&!auto)notify(id,'problem','\u26a0\ufe0f '+title+(fix?'\n'+fix:''),0xfaa61a);}
 const RULES=[
- [/invalid_player_movement|invalid.?player.?movement|invalid.?move/i,'warn','Server rejected my movement','The server kicked the bot for a movement packet it considers invalid (rubber-band / anti-cheat / chunks not loaded yet).','Auto-fix: the next join stays connected WITHOUT sending movement packets (the bot stands still). To walk: install ViaVersion on the server and set "version": "1.21.11" in the bot file.','move'],
+ [/invalid_player_movement|invalid.?player.?movement|invalid.?move/i,'warn','Server rejected my movement','The server kicked the bot for a movement packet it considers invalid (rubber-band / anti-cheat / chunks not loaded yet).','the next join stays connected WITHOUT sending movement packets (the bot stands still). To walk: install ViaVersion on the server and set "version": "1.21.11" in the bot file.','move'],
  // [regex, severity, title, cause, how to fix, auto-fix id]
  [/ENOTFOUND|EAI_AGAIN|getaddrinfo/i,'error','Server address not found','The host name could not be resolved (DNS lookup failed).','Check "host" for typos (no http://, no spaces). The bot keeps retrying automatically.'],
  [/ECONNREFUSED/i,'error','Server refused the connection','The server is offline, still starting, or the port is wrong.','Make sure the server is running (for Aternos: start it from the dashboard). The bots keep retrying and join as soon as it is up.','wait'],
  [/ETIMEDOUT|ESOCKETTIMEDOUT|connect timeout|did not answer/i,'error','Connection timed out','The server did not answer. It may be offline, blocking this host\'s IP, or the IP/port is wrong.','Verify the server address in panel.json and that the server is online. The bots keep retrying automatically.','wait'],
  [/ECONNRESET|EPIPE|socket hang up|read ECONN/i,'warn','Connection was reset','The server closed the connection abruptly (restart, anti-bot filter or a network blip).','No action needed, the bot rejoins automatically.','wait'],
  [/^socketclosed$|^socket closed$|connection lost|disconnect\.endofstream|end of stream/i,'warn','Connection lost','The server closed the connection without giving a reason (restart, crash, proxy timeout, or the server dropped a client it could not understand).','No action needed, the bot rejoins automatically. If it happens right after joining every time, read the other entries here: the version is the usual cause and the panel tries other versions by itself.','wait'],
- [/unsupported (protocol|version)|unknown (minecraft )?version|version .* (is )?not supported|no data for version|outdated (client|server)|incompatible (client|version)|invalid protocol|protocol version|multiplayer\.disconnect\.(outdated|incompatible)/i,'error','Minecraft version problem','The "version" value is wrong or the server is newer/older than this client version.','Auto-fix: the panel tries the next compatible version automatically (all versions from 1.8 up to the newest supported one). If every version fails, redeploy so the newest mineflayer is installed.','version'],
- [/PartialReadError|Chunk size|Read error for|Unexpected buffer end/i,'warn','Protocol read error','The server sent data this library version cannot fully parse (usually a very new server version or a plugin).','Auto-fix: while the bot has not joined yet, the next compatible version is tried. Otherwise no action needed, the bot rejoins automatically.','version'],
+ [/unsupported (protocol|version)|unknown (minecraft )?version|version .* (is )?not supported|no data for version|outdated (client|server)|incompatible (client|version)|invalid protocol|protocol version|multiplayer\.disconnect\.(outdated|incompatible)/i,'error','Minecraft version problem','The "version" value is wrong or the server is newer/older than this client version.','the panel tries the next compatible version automatically (all versions from 1.8 up to the newest supported one). If every version fails, redeploy so the newest mineflayer is installed.','version'],
+ [/PartialReadError|Chunk size|Read error for|Unexpected buffer end/i,'warn','Protocol read error','The server sent data this library version cannot fully parse (usually a very new server version or a plugin).','while the bot has not joined yet, the next compatible version is tried. Otherwise no action needed, the bot rejoins automatically.','version'],
  [/not_whitelisted|whitelist/i,'error','Bot is not whitelisted','The server only lets whitelisted players in.','Ask an admin to run:  /whitelist add <bot username>'],
  [/banned|ban_|you are ban/i,'error','Bot is banned','The bot\'s name or IP is banned on this server.','Change "username" in the config or ask an admin to unban it.'],
  [/duplicate_login|already (connected|online|logged|playing)|logged in from another|same name|already on the server/i,'warn','This name is already online','A player (or a previous bot session) with this username is still connected.','Wait a minute (auto-rejoin backs off) or change "username".','slow'],
- [/throttl|wait before reconnect|too fast|connecting too|rate limit/i,'warn','Reconnecting too fast (throttled)','The server blocks quick reconnects.','Auto-fix: the waiting time before the next join attempt was increased.','slow'],
+ [/throttl|wait before reconnect|too fast|connecting too|rate limit/i,'warn','Reconnecting too fast (throttled)','The server blocks quick reconnects.','the waiting time before the next join attempt was increased.','slow'],
  [/invalid.?session|failed to verify|authentication servers|online.?mode|premium|not authenticated|unverified username|bad login/i,'error','Server is premium (online-mode)','The server verifies accounts with Microsoft, so an offline (cracked) bot is rejected.','Set  "auth": "microsoft"  for this bot (a login link + code will appear in the console), or switch the server to offline mode.'],
  [/server.*(is )?(offline|starting|loading|preparing)|currently (offline|starting)|not (yet )?(online|started)|waiting in queue|queue position/i,'info','Server is offline or starting','The server (for example Aternos) is not running yet, or the bots are waiting in its start queue.','Start the server from its dashboard. The bots keep trying and join by themselves as soon as it is up.','wait'],
  [/server.?full|is full|full of players|queue/i,'warn','Server is full','There is no free player slot right now.','No action needed, the bot keeps retrying automatically.','wait'],
- [/idl|afk|inactiv|away from keyboard/i,'warn','Kicked for being idle/AFK','The server kicks players who do not move.','Auto-fix: anti-AFK now runs much more often. Keep "roam" and "afk" on.','afk'],
+ [/idl|afk|inactiv|away from keyboard/i,'warn','Kicked for being idle/AFK','The server kicks players who do not move.','anti-AFK now runs much more often. Keep "roam" and "afk" on.','afk'],
  [/fly|flying|moved too quickly|speed/i,'warn','Kicked by anti-cheat (movement)','The anti-cheat did not like the bot\'s movement.','Set roam.sprint to false, roam.parkour to false and roam.canPlace to false.'],
  [/spam|too many messages|chat.?(disabled|spam)/i,'warn','Kicked for chat spam','The bot sent messages or commands too quickly.','Increase messageEverySeconds (or clear "message").'],
  [/invalid (user)?name|illegal (user)?name|username.*(invalid|too long|characters)|name.*not allowed/i,'error','Invalid username','Minecraft names must be 3 to 16 characters: letters, numbers and underscore only.','Edit "username" in the bot config.'],
@@ -167,12 +168,12 @@ function radar(id){const r=R(id),bot=r.bot;if(!bot||!bot.entity)return{offline:t
 function view(c){const r=R(c.id),b=r.bot,e=b&&b.entity,v={id:c.id,name:c.name,username:c.username,roamOn:!!(c.roam&&c.roam.enabled),file:c.file,err:c.err,enabled:c.enabled,status:c.err&&!r.bot?'config':r.status,
  dn:(r.diag||[]).length,dsev:(r.diag||[]).filter(x=>Date.now()-x.t<600000&&x.sev==='error').length,pos:e?fp(e.position):null,roaming:!!r.roaming,roamPaused:!!r.roamPause,health:b&&b.health!=null?Math.round(b.health):null,food:b&&b.food!=null?b.food:null,players:0,plist:[],inv:[],nearby:[],slot:b?b.quickBarSlot:0,
  ver:(b&&b.version)||(r.verSel&&r.verSel!=='auto'?r.verSel:'')||'',srv:r.pg?r.pg.name+(r.pg.online!=null?' · '+r.pg.online+'/'+r.pg.max+' online':''):'',auth:String(c.auth||'offline'),realName:(b&&b.username)||'',
- up:r.since&&r.status==='online'?Math.floor((Date.now()-r.since)/1000):0,act:r.fleeing?'Fleeing':r.eating?'Eating':!b?'-':r.manualUntil>Date.now()?'Manual':r.roamPause?'Idle':r.roaming?'Roaming':'Resting',dim:b&&b.game&&b.game.dimension?String(b.game.dimension).replace('minecraft:','').replace(/_/g,' '):'',reconnects:r.reconnects,showChat:r.showChat!=null?r.showChat:!!(c.chat&&c.chat.showInConsole),off:!!r.manual,...shiftInfo(c.id),ping:b&&b.player?b.player.ping:null};
+ up:r.since&&r.status==='online'?Math.floor((Date.now()-r.since)/1000):0,act:r.fleeing?'Fleeing':r.eating?'Eating':!b?'-':r.manualUntil>Date.now()?'Manual':r.roamPause?'Idle':r.roaming?'Roaming':'Resting',dim:b&&b.game&&b.game.dimension?String(b.game.dimension).replace('minecraft:','').replace(/_/g,' '):'',reconnects:r.reconnects,safe:!!r.stat,showChat:r.showChat!=null?r.showChat:!!(c.chat&&c.chat.showInConsole),off:!!r.manual,...shiftInfo(c.id),ping:b&&b.player?b.player.ping:null};
  if(b&&b.players){const n=Object.keys(b.players);v.players=n.length;v.plist=n.slice(0,60)}
  if(e){try{v.inv=b.inventory.items().map(i=>({n:i.name,c:i.count,s:i.slot}));
   v.nearby=Object.values(b.entities).filter(x=>x!==e&&(x.type==='player'||HOSTILE.has(x.name))).map(x=>({n:x.username||x.name,t:x.type,d:+x.position.distanceTo(e.position).toFixed(1),p:fp(x.position)})).sort((a,b)=>a.d-b.d).slice(0,15)}catch{}}
  return v}
-function sysInfo(){return{title:PCFG.title,rot:{enabled:rotCfg().enabled,mode:RS.mode,groupLeft:RS.groupLeft,groupNextIn:RS.groupNextIn}}}
+function sysInfo(){return{title:PCFG.title,rot:{enabled:rotCfg().enabled,mode:RS.mode,groupLeft:RS.groupLeft,groupNextIn:RS.groupNextIn,forced:!!(RS.force&&RS.force>Date.now()),forever:!!(RS.force&&RS.force-Date.now()>864e5)}}}
 // ---------- bot logic ----------
 const clr=r=>{r.timers.forEach(t=>{clearInterval(t);clearTimeout(t)});r.timers=[]};
 const pulse=(bot,k,ms)=>{bot.setControlState(k,true);setTimeout(()=>{try{bot.setControlState(k,false)}catch{}},ms)};
@@ -280,7 +281,7 @@ function nextVersion(id){const r=R(id);if(r.forceVer){r.forceVer='';return true}
 // "Outdated client! Please use 1.21.4" style kick messages: use the version the server names
 function verHint(id,t){const r=R(id);if(!MCD||!/outdated|incompatible|unsupported|please use|requires|only (supports|allows)|use (minecraft|version)|protocol/i.test(t))return;
  const m=String(t).match(/\d+\.\d+(?:\.\d+)?/g);if(!m)return;const all=supportedVers();
- for(const x of m.reverse()){const v=all.includes(x)?x:all.find(a=>a.startsWith(x+'.'));if(v){r.forceVer=v;r.autoVer=true;diag(id,'verhint','info','Server asked for Minecraft '+x,'The kick message names version '+x+'.','Auto-fix: the next join uses version '+v+'.',true);return}}}
+ for(const x of m.reverse()){const v=all.includes(x)?x:all.find(a=>a.startsWith(x+'.'));if(v){r.forceVer=v;r.autoVer=true;diag(id,'verhint','info','Server asked for Minecraft '+x,'The kick message names version '+x+'.','the next join uses version '+v+'.',true);return}}}
 const backoff=r=>Math.min(3+(r.fails||0)*3,30);
 function serverWait(id){const r=R(id);r.status='reconnecting';r.nextTry=Date.now()+15000;diag(id,'srvoff','info','Server is offline or starting','The server answered the status check but is not open for players yet (for example an Aternos server that is still starting).','Start the server from its dashboard. The bots keep checking and join as soon as it is up.',true);log(id,'Server is offline or starting - waiting, will join as soon as it is up','warn')}
 function plainText(x){try{if(typeof x==='string'){try{x=JSON.parse(x)}catch{return x.replace(/§./g,'')}}const o=[],w=n=>{if(n==null)return;if(typeof n==='string'||typeof n==='number'){o.push(String(n));return}if(Array.isArray(n)){n.forEach(w);return}if(n.text)o.push(n.text);else if(n.translate)o.push(n.translate);if(n.with)w(n.with);if(n.extra)w(n.extra)};w(x);return(o.join('')||JSON.stringify(x)).replace(/§./g,'').trim()}catch{return String(x)}}
@@ -292,7 +293,7 @@ function start(id,manual){loadAll();const c=cfg(id),r=R(id);if(!c)return;if(manu
 function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.pf=false;r.pfFail=false;r.noSprint=false;r.rubber=false;r.movingOk=false;r.pktLog=0;r.eating=false;r.verSel=ver||'auto';
  const au=String(c.auth||'offline').toLowerCase();
  // FIX: mineflayer defaults to online (Microsoft/Mojang) login when "auth" is missing, which makes cracked/offline bots fail to join.
- let un=c.username.trim();if(au==='offline'){const sn=safeName(un);if(sn!==un){diag(id,'uname','warn','Username was invalid','"'+un+'" is not allowed in Minecraft (3-16 letters, numbers, underscore).','Auto-fix: using "'+sn+'" instead. Change "username" in the config to remove this notice.',true);un=sn}}
+ let un=c.username.trim();if(au==='offline'){const sn=safeName(un);if(sn!==un){diag(id,'uname','warn','Username was invalid','"'+un+'" is not allowed in Minecraft (3-16 letters, numbers, underscore).','using "'+sn+'" instead. Change "username" in the config to remove this notice.',true);un=sn}}
  const o={host:c.host,port:c.port,username:un,auth:au,viewDistance:['tiny','short','normal','far'].includes(c.viewDistance)?c.viewDistance:'tiny',checkTimeoutInterval:Math.max(30,+c.keepAliveTimeoutSeconds||90)*1000,hideErrors:c.hideErrors!==false,respawn:c.autoRespawn!==false};
  if(ver)o.version=ver;
  if(au==='microsoft'){o.profilesFolder=path.join(DDIR,'auth-cache',id);try{fs.mkdirSync(o.profilesFolder,{recursive:true})}catch{}
@@ -321,7 +322,7 @@ function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.p
   const jw=Math.min(30,Math.max(5,+c.joinWaitSeconds||15))*1000;log(id,'Joined - standing still for '+jw/1000+' s before moving');
   Promise.race([bot.waitForChunksToLoad?bot.waitForChunksToLoad():Promise.resolve(),sleep(15000)]).catch(()=>{}).then(()=>sleep(jw)).then(()=>{if(r.bot!==bot||!bot.entity)return;
    if(r.stat){log(id,'Staying connected without walking: the server rejects this client\'s movement packets. To walk, install ViaVersion on the server and set "version": "1.21.11" in the bot file.','warn');return}
-   bot.physicsEnabled=true;r.movingOk=true;afk(id);roam(id);extras(id);guardMove(id);log(id,'Moving now (roam radius '+((cfg(id)||c).roam.radius)+' blocks)')});
+   if(r.stat){log(id,'Safe mode: movement is off (the server rejected this bot\'s movement). The bot stays online. Use the Movement button to try again.','warn');return}bot.physicsEnabled=true;r.movingOk=true;afk(id);roam(id);extras(id);guardMove(id);log(id,'Moving now (roam radius '+((cfg(id)||c).roam.radius)+' blocks)')});
   setTimeout(()=>r.ready=true,6000);
   r.timers.push(setInterval(()=>{if(!bot.entity)return;const me=bot.entity.position;
    for(const e of Object.values(bot.entities)){if(e===bot.entity)continue;const d=e.position.distanceTo(me);
@@ -341,7 +342,7 @@ function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.p
   if(/wrong password|incorrect password|invalid password|password is incorrect|bad password/.test(t)){diag(id,'authpw','error','Login password was rejected','The server says the password is wrong for this account (it may have been registered earlier with another password).','Set "authMe.password" (or the BOT_PASSWORD variable) to the real password, or ask an admin to /unregister the bot.',false);return}
   if(/email|e-mail/.test(t)&&/\/(register|reg)/.test(t)&&!A.email&&/<[^>]*mail|mail>|\[.*mail/.test(t)){diag(id,'authmail','warn','Server asks for an email on register','The register command needs an email address.','Set "authMe.email" in the bot config.',false)}
   if(now-a.t<2500)return;
-  if(a.reg&&/usage|incorrect usage|wrong (usage|syntax)/.test(t)&&/\/(register|reg)/.test(t)){a.single=!a.single;a.t=now;setTimeout(()=>r.bot===bot&&bot.chat(a.single?'/register '+pw:'/register '+pw+' '+pw),900);diag(id,'authfmt','info','Register command format adjusted','The server rejected the register format.','Auto-fix: retrying with '+(a.single?'a single password':'password + confirmation')+'.',true);return}
+  if(a.reg&&/usage|incorrect usage|wrong (usage|syntax)/.test(t)&&/\/(register|reg)/.test(t)){a.single=!a.single;a.t=now;setTimeout(()=>r.bot===bot&&bot.chat(a.single?'/register '+pw:'/register '+pw+' '+pw),900);diag(id,'authfmt','info','Register command format adjusted','The server rejected the register format.','retrying with '+(a.single?'a single password':'password + confirmation')+'.',true);return}
   if(A.autoRegister&&/\/(register|reg)\b|please register|must register|register to (play|continue)|you are not registered/.test(t)&&!/already|disabled/.test(t)&&a.reg<4){a.reg++;a.t=now;
    const cmd='/register '+pw+(a.single?'':' '+pw)+(A.email&&/mail/.test(t)?' '+A.email:'');setTimeout(()=>r.bot===bot&&bot.chat(cmd),900);log(id,'[auth] sending /register');return}
   if(A.autoLogin&&/\/(login|l)\b|please log\s?in|must log\s?in|please authenticate|you are not logged in|already registered/.test(t)&&a.log<(+A.maxLoginTries||3)){a.log++;a.t=now;setTimeout(()=>r.bot===bot&&bot.chat('/login '+pw),900);log(id,'[auth] sending /login')}
@@ -411,8 +412,24 @@ async function connTest(id){const c=cfg(id),r=R(id),out=m=>log(id,m,'sys');if(!c
 function guardMove(id){const r=R(id),bot=r.bot;if(!bot)return;let hits=[];
  bot.on('forcedMove',()=>{const n=Date.now();hits=hits.filter(t=>n-t<6000);hits.push(n);if(hits.length>=4&&!r.rubber){r.rubber=true;r.noSprint=true;r.manualUntil=n+15000;
   try{bot.pathfinder&&bot.pathfinder.setGoal(null);['forward','back','left','right','jump','sprint','sneak'].forEach(k=>bot.setControlState(k,false))}catch{}
-  diag(id,'rubber','warn','Server rejects my movement','The server keeps moving me back (invalid movement: lag, anti-cheat, or sprinting while hungry).','Auto-fix: sprint is off for this session and I stand still for 15 s, then walk normally.',true);setTimeout(()=>{r.rubber=false},20000)}});
+  diag(id,'rubber','warn','Server rejects my movement','The server keeps moving me back (invalid movement: lag, anti-cheat, or sprinting while hungry).','sprint is off for this session and I stand still for 15 s, then walk normally.',true);setTimeout(()=>{r.rubber=false},20000)}});
  r.timers.push(setInterval(()=>{try{const mv=bot.pathfinder&&bot.pathfinder.movements,lv=cfg(id)||{};if(mv)mv.allowSprinting=!!(lv.roam&&lv.roam.sprint)&&!r.noSprint&&bot.food>6}catch{}},2000))}
+function setMove(id,on){const r=R(id),bot=r.bot,c=cfg(id);if(!c)return;
+ if(on){r.stat=false;r.calm=false;if(bot&&bot.entity&&isOn(id)&&!r.movingOk){bot.physicsEnabled=true;r.movingOk=true;afk(id);roam(id);extras(id);guardMove(id)}}
+ else{r.stat=true;r.movingOk=false;if(bot){try{bot.physicsEnabled=false;bot.clearControlStates();if(bot.pathfinder)bot.pathfinder.setGoal(null)}catch{}clr(r)}}}
+// ---------- cleaner: keeps RAM and storage low by itself, silently ----------
+let GC=global.gc||null;if(!GC){try{require('v8').setFlagsFromString('--expose_gc');GC=require('vm').runInNewContext('gc')}catch{}}
+function maintenance(deep){try{const now=Date.now();
+ for(const c of cfgs){const r=R(c.id);if(r.diag&&r.diag.length>20)r.diag.splice(0,r.diag.length-20);
+  for(const m of[r.dg,r.cd])if(m)for(const k of Object.keys(m))if(now-m[k]>1800000)delete m[k];
+  if(r.pk&&r.pk.length>8)r.pk.length=8;const b=r.bot;
+  if(b&&deep&&b.players){const n=Object.keys(b.players);if(n.length>150)for(const k of n.slice(0,n.length-150))delete b.players[k]}}
+ const m=process.memoryUsage(),tot=os.totalmem();
+ if(GC&&(deep||m.rss>tot*0.55||m.heapUsed>m.heapTotal*0.85))GC();
+ if(m.rss>tot*0.7)for(const c of cfgs){for(const l of[R(c.id).lg,R(c.id).dl])if(l&&l.lines&&l.lines.length>100)l.lines.splice(0,l.lines.length-100)}
+ try{const d=path.join(DDIR,'auth-cache');if(deep&&fs.existsSync(d))for(const f of fs.readdirSync(d)){const q=path.join(d,f);const st=fs.statSync(q);if(st.isDirectory()&&!cfgs.some(c=>c.id===f)&&now-st.mtimeMs>30*864e5)fs.rmSync(q,{recursive:true,force:true})}}catch{}
+}catch{}}
+setInterval(()=>maintenance(false),60000);setInterval(()=>maintenance(true),600000);
 function restartBot(id){const r=R(id);if(!cfg(id))return;r.restarting=true;r.fails=0;r.nextTry=Date.now()+3000;if(r.bot){r.want=true;try{r.bot.quit()}catch{}}else if(r.status!=='connecting')r.status='reconnecting'}
 
 // ---------- panel console commands (start with !) ----------
@@ -427,7 +444,10 @@ async function runCmd(id,line){const r=R(id),bot=r.bot,c=cfg(id),a=line.trim().s
  case'nearby':if(need()){const rd=radar(id);out(rd.ents&&rd.ents.length?rd.ents.slice(0,10).map(e=>e.n+' '+Math.round(e.d)+'m '+dirs[Math.round(((Math.atan2(e.dx,-e.dz)*180/Math.PI)+360)%360/45)%8]).join(' | '):'Nobody nearby (radar range '+rd.range+' m)')}break;
  case'inv':if(need()){const it=bot.inventory.items();out(it.length?it.slice(0,20).map(i=>i.name+' x'+i.count).join(', '):'Inventory is empty')}break;
  case'test':await connTest(id);break;
- case'unfreeze':r.stat=false;out('Movement is allowed again from the next join.');break;
+ case'unfreeze':setMove(id,true);out('Movement is on.');break;
+ case'freeze':setMove(id,false);out('Movement is off (safe mode).');break;
+ case'clean':maintenance(true);out('Cleaned. Memory in use: '+Math.round(process.memoryUsage().rss/1048576)+' MB');break;
+ case'discord':notify(id,'test','Test message from the panel',0x5865f2);out('Test message queued - see the Discord console.');break;
  case'version':out('Minecraft '+(on?bot.version:(r.verSel||'auto'))+(r.pg?' | server: '+r.pg.name:''));break;
  case'shift':case'rot':case'time':{const si=shiftInfo(id);out('Shift: '+si.role+(si.eta?' ('+dur(si.eta)+')':'')+' | mode '+RS.mode+(RS.groupNextIn!=null?' | next group time in '+dur(RS.groupNextIn):''));break}
  case'rotate':if(!rc.enabled||eligible().length<2)out('Shifts need rotation enabled and at least 2 bots.');else{RS.armed=true;RS.since=Date.now()-rc.stay;out('Shift change requested, the next bot joins first.')}break;
@@ -443,7 +463,7 @@ async function runCmd(id,line){const r=R(id),bot=r.bot,c=cfg(id),a=line.trim().s
  default:out('Unknown command "!'+cmd+'". Type !help')}}catch(e){out('Command failed: '+e.message)}}
 
 const KEYS=['forward','back','left','right','jump','sprint','sneak'];
-function ctl(bot,b){try{if(bot.pathfinder)bot.pathfinder.setGoal(null)}catch{}
+function ctl(bot,b){try{if(bot.pathfinder&&bot.pathfinder.goal)bot.pathfinder.setGoal(null)}catch{}
 const t=()=>near(bot,e=>e.type==='player'||HOSTILE.has(e.name),5);
  if(b.clear)bot.clearControlStates();
  else if(KEYS.includes(b.key))bot.setControlState(b.key,!!b.value);
@@ -471,9 +491,16 @@ http.createServer(async(q,s)=>{
  if(u==='/health')return json({ok:1,up:Math.floor((Date.now()-T0)/1000)});
  if(!authed(q))return json({error:'auth'},401);
  if(u==='/api/state'){const qs=new URLSearchParams(q.url.split('?')[1]||''),id=qs.get('bot'),after=+qs.get('after')||0,out={bots:cfgs.map(view),up:Math.floor((Date.now()-T0)/1000),sys:sysInfo()};
-  if(id&&cfg(id)){const lg=LG(id),all=lg.getLines(),last=all.length?all[all.length-1].n:0,rs=after>last;out.logs={lines:(rs?all:all.filter(x=>x.n>after)).slice(-500),last,reset:rs||after===0};out.radar=radar(id)}
+  if(id&&cfg(id)){const lg=LG(id),all=lg.getLines(),last=all.length?all[all.length-1].n:0,rs=after>last;out.logs={lines:(rs?all:all.filter(x=>x.n>after)).slice(-500),last,reset:rs||after===0};out.radar=radar(id);if(qs.get('dafter')!=null){const dl=DL(id),da=dl.getLines(),dlast=da.length?da[da.length-1].n:0,dafter=+qs.get('dafter')||0,drs=dafter>dlast;out.discord={lines:(drs?da:da.filter(x=>x.n>dafter)).slice(-300),last:dlast,reset:drs||dafter===0}}}
   return json(out,200,{'Cache-Control':'no-store'})}
 if(u==='/api/bots'&&q.method==='GET')return json(cfgs.map(view));
+ if(u==='/api/group'&&q.method==='POST'){const b=await body(q),rc=rotCfg(),now=Date.now(),a=String(b.action||'');
+  if(a==='all'){const mm=b.minutes==null?rc.gmin:+b.minutes;cfgs.forEach(c=>{const r=R(c.id);r.manual=false;r.nextTry=0});RS.force=now+(mm>0?mm*60000:3650*864e5);return json({ok:1})}
+  if(a==='shifts'){RS.force=0;return json({ok:1})}
+  if(a==='rotate'){if(!rc.enabled||eligible().length<2)return json({error:'Switching needs at least 2 enabled bots'},400);RS.armed=true;RS.since=now-rc.stay;return json({ok:1})}
+  if(a==='startall'){cfgs.forEach(c=>{const r=R(c.id);r.manual=false;r.nextTry=0});return json({ok:1})}
+  if(a==='stopall'){RS.force=0;cfgs.forEach(c=>{R(c.id).manual=true;stop(c.id)});return json({ok:1})}
+  return json({error:'bad'},400)}
  if(u==='/api/clear'&&q.method==='POST'){const b=await body(q);if(cfg(b.id)){LG(b.id).clear();return json({ok:1})}return json({error:'no bot'},404)}
  if(u==='/api/reload'&&q.method==='POST'){loadAll();return json({ok:1,bots:cfgs.length})}
 
@@ -482,13 +509,16 @@ if(u==='/api/bots'&&q.method==='GET')return json(cfgs.map(view));
  if(act==='start'){const r=R(id);r.manual=false;r.nextTry=0;return json({ok:1})}
  if(act==='stop'){R(id).manual=true;stop(id);return json({ok:1})}
  if(act==='restart'){restartBot(id);return json({ok:1})}
+ if(act==='movement'){setMove(id,!!b.value);return json({ok:1})}
  if(act==='showchat'){R(id).showChat=!!b.value;return json({ok:1})}
  if(act==='chat'){const tx=String(b.text||'').trim().slice(0,256);if(!tx)return json({error:'empty'},400);
   if(tx[0]==='!'){log(id,tx,'cmd');await runCmd(id,tx.slice(1));return json({ok:1})}
   const bt=R(id).bot;if(!bt||!bt.entity)return json({error:'bot offline'},400);bt.chat(tx);log(id,'> '+tx,'cmd');return json({ok:1})}
  const bot=R(id).bot;if(!bot||!bot.entity)return json({error:'bot offline'},400);
  if(act==='roam'){const r=R(id);r.roamPause=!b.value;if(r.roamPause)try{bot.pathfinder&&bot.pathfinder.setGoal(null)}catch{}return json({ok:1,roaming:!r.roamPause})}
- if(act==='control'){R(id).manualUntil=Date.now()+15000;ctl(bot,b);return json({ok:1})}
+ if(act==='control'){const r=R(id),mv=(KEYS.includes(b.key)&&b.value)||b.key==='turn'||b.do==='attack'||b.do==='lookat';
+  if(mv&&r.stat)return json({error:'Safe mode: movement is off. Press the Movement button to turn it on.'},400);if(mv&&!r.movingOk)return json({error:'Wait a few seconds after joining'},400);
+  r.manualUntil=Date.now()+30000;ctl(bot,b);return json({ok:1})}
  json({error:'bad'},400)}catch(e){json({error:e.message},500)}
 }).listen(PORT,'0.0.0.0',()=>{console.log('Its Bot Panel -> http://localhost:'+PORT+'  ('+cfgs.length+' bot configs loaded)');
  setTimeout(engine,800);setInterval(engine,1000)});

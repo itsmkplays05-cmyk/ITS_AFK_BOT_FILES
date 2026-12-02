@@ -16,3 +16,9 @@ Made by Mayank Keer.
 - Safe mode: if the server kicks the bot for "invalid player movement", the next joins send NO movement packets and the bot stays online standing still (`!unfreeze` allows movement again). The first movement packets that are actually sent are printed in the console as `[packet] ...` for diagnosis.
 - Login menus (nLogin GUI): when a window opens after joining, the console prints `[gui] window "..." : slot=item ...`. Set `guiLogin` in the bot file (`enabled: true`, `items: ["confirm"]` or `pin: "1234"` or `slots: [13]`) to click it automatically.
 - Controls appear only while the bot is online.
+
+## Control center and consoles
+- Click the logo: control center with every button: join all 3 together (30 min / 1 h / 2 h / until you stop), leave all, back to shifts, switch shift now, enable all, and per bot enable / disable / reconnect / open.
+- Bell button in the console header: Discord console (everything the panel sends to Discord, with sent / failed status). `!discord` sends a test message.
+- Controls: the Movement button turns movement on / off (off = safe mode: the bot only stays online). Keys: W A S D, Space, Shift.
+- Cleaner: RAM is trimmed automatically every minute (`!clean` does it now). No log files are written, so storage does not grow.
