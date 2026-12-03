@@ -36,10 +36,10 @@ say "[3/5] Fetching panel files from GitHub ($REPO)"
 mkdir -p "$APP" "$DATA"
 SRC=""; [ -f "${BASH_SOURCE[0]:-}" ] && SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -n "$SRC" ] && [ "$SRC" != "$APP" ] && [ -f "$SRC/server.js" ] && [ -f "$SRC/index.html" ] && [ -z "$FORCE_GITHUB" ]; then
-  cp -f "$SRC"/server.js "$SRC"/logger.js "$SRC"/index.html "$SRC"/package.json "$APP"/; cp -f "$SRC"/bot*.json "$SRC"/panel.json "$SRC"/logo.* "$APP"/ 2>/dev/null || true
+  cp -f "$SRC"/server.js "$SRC"/logger.js "$SRC"/index.html "$SRC"/package.json "$APP"/; cp -f "$SRC"/config.json "$SRC"/logo.* "$APP"/ 2>/dev/null || true
 else
   T=$(mktemp -d); curl -fsSL --retry 3 "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$T" --strip-components=1
-  cp -f "$T"/server.js "$T"/logger.js "$T"/index.html "$T"/package.json "$APP"/; cp -f "$T"/bot*.json "$T"/panel.json "$T"/logo.* "$APP"/ 2>/dev/null || true; rm -rf "$T"
+  cp -f "$T"/server.js "$T"/logger.js "$T"/index.html "$T"/package.json "$APP"/; cp -f "$T"/config.json "$T"/logo.* "$APP"/ 2>/dev/null || true; rm -rf "$T"
 fi
 printf 'REPO=%s\nBRANCH=%s\n' "$REPO" "$BRANCH" > "$DATA/install.env"
 
@@ -77,7 +77,7 @@ case "$1" in
  status) if [ "$SY" = 1 ]; then systemctl status itsbotpanel --no-pager | head -12; else pgrep -f "server.js" >/dev/null && echo RUNNING || echo STOPPED; tail -n 5 $L; fi;;
  logs) if [ "$SY" = 1 ]; then journalctl -u itsbotpanel -f -n 60; else tail -n 60 -f $L; fi;;
  url) echo "http://$(curl -4 -s --max-time 4 ifconfig.me || hostname -I | cut -d' ' -f1):$P";;
- config) ls $A/bot*.json; echo "edit with: nano $A/bot1.json  then: itspanel restart";;
+ config) echo "$A/config.json"; echo "edit with: nano $A/config.json  then: itspanel restart";;
  port) [ -n "$2" ] || { echo "usage: itspanel port 3000"; exit 1; }; echo "$2" > $D/port; [ "$SY" = 1 ] && sed -i "s/^Environment=PORT=.*/Environment=PORT=$2/" $U && systemctl daemon-reload; go restart; ufw allow "$2"/tcp >/dev/null 2>&1; echo "port $2";;
  update) curl -fsSL "https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh" | REPO=$REPO BRANCH=$BRANCH PORT=$P FORCE_GITHUB=1 bash;;
  reinstall) halt; rm -rf $A/node_modules; curl -fsSL "https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh" | REPO=$REPO BRANCH=$BRANCH PORT=$P FORCE_GITHUB=1 bash;;
@@ -114,6 +114,6 @@ sleep 2; pgrep -f "server.js" >/dev/null || { echo "Panel failed to start. Log:"
 IP=$(curl -4 -s --max-time 4 ifconfig.me || hostname -I | cut -d' ' -f1)
 echo; say "Its Bot Panel is running!"
 echo "   URL:       http://$IP:$PORT   (inside VPS: http://localhost:$PORT)"
-echo "   Config:    nano $APP/bot1.json  (IP, port, username, Discord) then: itspanel restart"
+echo "   Config:    nano $APP/config.json  (server, usernames, Discord) then: itspanel restart"
 echo "   Manage:    itspanel help"
 echo "   NOTE: open port $PORT in your VPS provider firewall / port-forward settings."

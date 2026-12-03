@@ -31,7 +31,7 @@ const PDEF={title:'Its Bot Panel',password:'',passwordSalt:'',radarRange:32,maxL
  rotation:{enabled:true,stayMinutes:60,overlapSeconds:20,groupTimes:['00:00'],groupMinutes:60,timezone:'Asia/Kolkata'}};
 const isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const merge=(a,b)=>{const o={...a};for(const k in b)o[k]=isO(b[k])&&isO(a[k])?merge(a[k],b[k]):b[k];return o};
-let PCFG=PDEF;function loadPanel(){try{PCFG=merge(PDEF,parseJSONC(fs.readFileSync(path.join(CDIR,'panel.json'),'utf8')))}catch{PCFG=PDEF}}
+let PCFG=PDEF;function loadPanel(){try{const one=fs.existsSync(path.join(CDIR,'config.json')),o=parseJSONC(fs.readFileSync(path.join(CDIR,one?'config.json':'panel.json'),'utf8'));if(one)o.password=o.panelPassword||'';PCFG=merge(PDEF,o)}catch{PCFG=PDEF}}
 loadPanel();const PASS=process.env.PANEL_PASSWORD||String(PCFG.password||'');
 // ---------- per-bot config files: bot1.json, bot2.json, ... ----------
 const DEFAULTS={name:'',enabled:true,host:'',port:25565,username:'',version:'',
@@ -43,18 +43,20 @@ const DEFAULTS={name:'',enabled:true,host:'',port:25565,username:'',version:'',
  combat:{enabled:false,attackMobs:true,attackPlayers:false,ignorePlayers:[],range:4,cooldownMs:600,equipWeapon:true},
 
  joinCommands:[],joinCommandDelayMs:1500,
- authMe:{enabled:true,password:'',email:'',autoRegister:true,autoLogin:true,maxLoginTries:3},
+ skin:{url:'',command:'/skin url {url}',auto:true},
+ authMe:{enabled:true,probe:true,password:'',email:'',autoRegister:true,autoLogin:true,maxLoginTries:3},
  afk:{enabled:true,minSeconds:10,maxSeconds:30,forward:true,jump:true,forwardMs:150,returnBack:true,lookAround:true,lookIntervalSeconds:5,swing:false,sneak:false},
  roam:{enabled:true,radius:100,stepMin:8,stepMax:24,pauseMinSeconds:3,pauseMaxSeconds:12,sprint:true,jump:true,canDig:false,canPlace:false,parkour:false,avoidWater:true,maxDropDown:3,thinkTimeoutMs:5000,centerX:null,centerZ:null,giveUpSeconds:25},
  autoMessage:{enabled:false,text:'',messages:[],random:false,everySeconds:300},
  discord:{webhook:'',username:'Its Bot Panel',avatarUrl:'',mentionUserId:'',playerRadius:32,mobRadius:10,moveThreshold:15,events:{}}};
 let cfgs=[];const rt={};
 let LSIG='';
-function loadAll(){let files=[];
- try{files=fs.readdirSync(CDIR).filter(f=>/^bot[\w-]*\.json$/i.test(f)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).slice(0,3)}catch{}
- const sig=files.concat(['panel.json']).map(f=>{try{return f+fs.statSync(path.join(CDIR,f)).mtimeMs}catch{return f}}).join('|');if(sig===LSIG&&cfgs.length)return;LSIG=sig;loadPanel();
+function loadAll(){let files=[],UN=null;
+ try{const cj=path.join(CDIR,'config.json');if(fs.existsSync(cj)){UN=parseJSONC(fs.readFileSync(cj,'utf8'));files=(Array.isArray(UN.usernames)?UN.usernames:[]).slice(0,3).map((u,i)=>'bot'+(i+1)+'.json')}}catch{UN=null}
+ if(!UN)try{files=fs.readdirSync(CDIR).filter(f=>/^bot[\w-]*\.json$/i.test(f)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).slice(0,3)}catch{}
+ const sig=files.concat(['panel.json','config.json']).map(f=>{try{return f+fs.statSync(path.join(CDIR,f)).mtimeMs}catch{return f}}).join('|');if(sig===LSIG&&cfgs.length)return;LSIG=sig;loadPanel();
  cfgs=files.map(f=>{const id=f.replace(/\.json$/i,'');let c,err='';
-  try{const raw=parseJSONC(fs.readFileSync(path.join(CDIR,f),'utf8')),fl={};
+  try{const ix=files.indexOf(f),raw=UN?Object.assign({},UN,{username:String(UN.usernames[ix]),name:String(UN.usernames[ix])}):parseJSONC(fs.readFileSync(path.join(CDIR,f),'utf8')),fl={};if(UN){delete raw.usernames;delete raw.panelPassword}
    // simple config: on/off switches (roam, afk, autoEat, fight) and short keys are mapped onto the internal settings
    for(const k of['roam','afk','autoEat','fight','sprint','jump','avoidMobs'])if(typeof raw[k]==='boolean'){fl[k]=raw[k];delete raw[k]}
    c=merge(DEFAULTS,raw);
@@ -168,7 +170,7 @@ function radar(id){const r=R(id),bot=r.bot;if(!bot||!bot.entity)return{offline:t
 function view(c){const r=R(c.id),b=r.bot,e=b&&b.entity,v={id:c.id,name:c.name,username:c.username,roamOn:!!(c.roam&&c.roam.enabled),file:c.file,err:c.err,enabled:c.enabled,status:c.err&&!r.bot?'config':r.status,
  dn:(r.diag||[]).length,dsev:(r.diag||[]).filter(x=>Date.now()-x.t<600000&&x.sev==='error').length,pos:e?fp(e.position):null,roaming:!!r.roaming,roamPaused:!!r.roamPause,health:b&&b.health!=null?Math.round(b.health):null,food:b&&b.food!=null?b.food:null,players:0,plist:[],inv:[],nearby:[],slot:b?b.quickBarSlot:0,
  ver:(b&&b.version)||(r.verSel&&r.verSel!=='auto'?r.verSel:'')||'',srv:r.pg?r.pg.name+(r.pg.online!=null?' · '+r.pg.online+'/'+r.pg.max+' online':''):'',auth:String(c.auth||'offline'),realName:(b&&b.username)||'',
- up:r.since&&r.status==='online'?Math.floor((Date.now()-r.since)/1000):0,act:r.fleeing?'Fleeing':r.eating?'Eating':!b?'-':r.manualUntil>Date.now()?'Manual':r.roamPause?'Idle':r.roaming?'Roaming':'Resting',dim:b&&b.game&&b.game.dimension?String(b.game.dimension).replace('minecraft:','').replace(/_/g,' '):'',reconnects:r.reconnects,safe:!!r.stat,showChat:r.showChat!=null?r.showChat:!!(c.chat&&c.chat.showInConsole),off:!!r.manual,...shiftInfo(c.id),ping:b&&b.player?b.player.ping:null};
+ gm:(b&&b.game&&b.game.gameMode)||'',up:r.since&&r.status==='online'?Math.floor((Date.now()-r.since)/1000):0,act:r.fleeing?'Fleeing':r.eating?'Eating':!b?'-':r.manualUntil>Date.now()?'Manual':r.roamPause?'Idle':r.roaming?'Roaming':'Resting',dim:b&&b.game&&b.game.dimension?String(b.game.dimension).replace('minecraft:','').replace(/_/g,' '):'',reconnects:r.reconnects,safe:!!r.stat,gm:(b&&b.game&&b.game.gameMode)||'',showChat:r.showChat!=null?r.showChat:!!(c.chat&&c.chat.showInConsole),off:!!r.manual,...shiftInfo(c.id),ping:b&&b.player?b.player.ping:null};
  if(b&&b.players){const n=Object.keys(b.players);v.players=n.length;v.plist=n.slice(0,60)}
  if(e){try{v.inv=b.inventory.items().map(i=>({n:i.name,c:i.count,s:i.slot}));
   v.nearby=Object.values(b.entities).filter(x=>x!==e&&(x.type==='player'||HOSTILE.has(x.name))).map(x=>({n:x.username||x.name,t:x.type,d:+x.position.distanceTo(e.position).toFixed(1),p:fp(x.position)})).sort((a,b)=>a.d-b.d).slice(0,15)}catch{}}
@@ -176,7 +178,8 @@ function view(c){const r=R(c.id),b=r.bot,e=b&&b.entity,v={id:c.id,name:c.name,us
 function sysInfo(){return{title:PCFG.title,rot:{enabled:rotCfg().enabled,mode:RS.mode,groupLeft:RS.groupLeft,groupNextIn:RS.groupNextIn,forced:!!(RS.force&&RS.force>Date.now()),forever:!!(RS.force&&RS.force-Date.now()>864e5)}}}
 // ---------- bot logic ----------
 const clr=r=>{r.timers.forEach(t=>{clearInterval(t);clearTimeout(t)});r.timers=[]};
-const pulse=(bot,k,ms)=>{bot.setControlState(k,true);setTimeout(()=>{try{bot.setControlState(k,false)}catch{}},ms)};
+const isSpec=bot=>!!(bot&&bot.game&&bot.game.gameMode==='spectator');
+const pulse=(bot,k,ms)=>{if(isSpec(bot))return;bot.setControlState(k,true);setTimeout(()=>{try{bot.setControlState(k,false)}catch{}},ms)};
 // Anti-AFK movement (CrustyAFK style): every random min..max seconds do a tiny forward step OR a small hop
 function afk(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot)return;
  const a=c.afk;
@@ -224,7 +227,7 @@ function roam(id){const c=cfg(id),r=R(id),bot=r.bot;if(!c||!bot||!c.roam.enabled
  const rnd=(a,b)=>a+Math.random()*(b-a);
  if(c.roam.jump!==false)r.timers.push(setInterval(()=>{if(r.roaming&&!r.fleeing&&!r.calm&&bot.entity&&Math.random()<.4)pulse(bot,'jump',250)},2500));
  const next=()=>{if(r.bot!==bot||!bot.entity)return;const L=cfg(id)||c,o=L.roam;if(!o.enabled){r.roaming=false;return}
-  if(r.roamPause||r.eating||r.fleeing||Date.now()<(r.manualUntil||0)){r.timers.push(setTimeout(next,3000));return}
+  if(r.roamPause||r.eating||r.fleeing||isSpec(bot)||Date.now()<(r.manualUntil||0)){r.timers.push(setTimeout(next,3000));return}
   const R0=Math.max(5,+o.radius||100),lo=Math.max(2,+o.stepMin||8),hi=Math.max(lo,+o.stepMax||24),me=bot.entity.position;
   let tx,tz;for(let i=0;i<12;i++){const a=Math.random()*Math.PI*2,d=rnd(lo,hi);tx=me.x+Math.cos(a)*d;tz=me.z+Math.sin(a)*d;
    if(Math.hypot(tx-r.home.x,tz-r.home.z)<=R0)break;if(i===11){tx=r.home.x+rnd(-R0/3,R0/3);tz=r.home.z+rnd(-R0/3,R0/3)}}
@@ -290,7 +293,7 @@ function start(id,manual){loadAll();const c=cfg(id),r=R(id);if(!c)return;if(manu
  if(c.err){log(id,c.err);r.status='config';r.want=false;diag(id,'cfg','error','Config needs attention',c.err,'Edit '+c.file+' (or set the BOT'+(id.replace(/\D/g,'')||'1')+'_HOST / BOT'+(id.replace(/\D/g,'')||'1')+'_USERNAME variables), then press Reload configs.',false);return}
  r.want=true;if(r.bot||r.starting)return;r.status='connecting';r.lastKick='';r.ready=false;r.starting=true;
  resolveVersion(id,c,r).then(v=>{r.starting=false;if(!r.want||r.bot)return;if(v===null)return serverWait(id);launch(id,v)}).catch(e=>{r.starting=false;log(id,'Version check failed: '+e.message);if(r.want&&!r.bot)launch(id,'')})}
-function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.pf=false;r.pfFail=false;r.noSprint=false;r.rubber=false;r.movingOk=false;r.pktLog=0;r.eating=false;r.verSel=ver||'auto';
+function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.anvN=0;r.pf=false;r.pfFail=false;r.noSprint=false;r.rubber=false;r.dlgN=0;r.dlgSeen=false;r.movingOk=false;r.pktLog=0;r.eating=false;r.verSel=ver||'auto';
  const au=String(c.auth||'offline').toLowerCase();
  // FIX: mineflayer defaults to online (Microsoft/Mojang) login when "auth" is missing, which makes cracked/offline bots fail to join.
  let un=c.username.trim();if(au==='offline'){const sn=safeName(un);if(sn!==un){diag(id,'uname','warn','Username was invalid','"'+un+'" is not allowed in Minecraft (3-16 letters, numbers, underscore).','using "'+sn+'" instead. Change "username" in the config to remove this notice.',true);un=sn}}
@@ -303,13 +306,16 @@ function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.p
  bot.on('end',reason=>{r.endReason=String(reason||'');if(r.want)classify(id,String(reason||''),'disconnect reason');setTimeout(()=>{if((r.fails||0)>=3)diag(id,'loop','warn','Bot keeps getting disconnected','It disconnected '+r.fails+' times within seconds of joining.','Read the other entries here for the reason. The reconnect delay grows automatically to avoid being throttled.',true)},80)});
  r.bot=bot;
   try{bot.physicsEnabled=false;bot.once('login',()=>{bot.physicsEnabled=false});const cl=bot._client;if(cl&&!cl._sane){cl._sane=1;const w=cl.write.bind(cl);
-   cl.write=(nm,pr)=>{if(pr&&/^(position|position_look|look|flying|move_player\w*|player_position\w*|player_rotation)$/.test(nm)){
+   cl.write=(nm,pr)=>{if(nm==='flying'||/^move_player_status/.test(nm))return;if(pr&&/^(position|position_look|look|move_player\w*|player_position\w*|player_rotation)$/.test(nm)){
     if(!r.movingOk||r.stat)return;   // nothing is sent while standing still / in stationary mode
     try{const e=bot.entity;if(e){if(!Number.isFinite(e.yaw))e.yaw=0;if(!Number.isFinite(e.pitch))e.pitch=0}for(const k of['yaw','pitch'])if(k in pr&&!Number.isFinite(pr[k]))pr[k]=0;
      for(const k of['x','y','z'])if(k in pr&&(!Number.isFinite(pr[k])||Math.abs(pr[k])>2.9e7)){if(!r.badPkt||Date.now()-r.badPkt>30000){r.badPkt=Date.now();log(id,'Blocked an invalid movement packet ('+nm+')','warn')}return}
      if((r.pktLog||0)<3){r.pktLog=(r.pktLog||0)+1;log(id,'[packet] '+nm+' '+JSON.stringify(pr).slice(0,170),'sys')}}catch{}}return w(nm,pr)}}}catch{}
+  try{bot._client.on('packet',(d,m)=>{if(m&&m.name&&m.name.indexOf('dialog')>=0&&m.name.indexOf('clear')<0){try{dialogAuth(id,bot,d,m)}catch(e){log(id,'[dialog] '+e.message,'err')}}})}catch{}
   bot.on('windowOpen',w=>{try{const G=(cfg(id)||c).guiLogin||{},lab=it=>String((it.customName?plainText(it.customName):'')||it.displayName||it.name||''),its=(w.slots||[]).filter(Boolean);
-   log(id,'[gui] window "'+plainText(w.title||'')+'": '+(its.slice(0,14).map(it=>it.slot+'='+lab(it)).join(', ')||'empty'),'sys');if(!G.enabled)return;
+   log(id,'[gui] window "'+plainText(w.title||'')+'": '+(its.slice(0,14).map(it=>it.slot+'='+lab(it)).join(', ')||'empty'),'sys');{const AA=(cfg(id)||c).authMe||{};if(/anvil/i.test(String(w.type||''))&&AA.enabled&&r.since&&Date.now()-r.since<180000&&(r.anvN=(r.anvN||0)+1)<=6){const pw=authPass(cfg(id)||c);
+    setTimeout(async()=>{if(r.bot!==bot)return;try{bot._client.write('name_item',{name:pw});await sleep(700);await bot.clickWindow(2,0,0);log(id,'[gui] password window answered','ok')}catch(e){log(id,'[gui] '+e.message,'err')}},900+Math.random()*400);return}}
+   if(!G.enabled)return;
    const clicks=[];for(const t of(Array.isArray(G.items)?G.items:[]))clicks.push(its.find(it=>(lab(it)+' '+it.name).toLowerCase().includes(String(t).toLowerCase())));
    if(G.pin)for(const ch of String(G.pin))clicks.push(its.find(it=>lab(it).replace(/\u00a7./g,'').trim()===ch)||its.find(it=>lab(it).includes(ch)));
    for(const sl of(Array.isArray(G.slots)?G.slots:[]))clicks.push(its.find(it=>it.slot===+sl)||{slot:+sl});
@@ -323,7 +329,7 @@ function launch(id,ver){const c=cfg(id),r=R(id);if(!c)return;r.t0=Date.now();r.p
   Promise.race([bot.waitForChunksToLoad?bot.waitForChunksToLoad():Promise.resolve(),sleep(15000)]).catch(()=>{}).then(()=>sleep(jw)).then(()=>{if(r.bot!==bot||!bot.entity)return;
    if(r.stat){log(id,'Staying connected without walking: the server rejects this client\'s movement packets. To walk, install ViaVersion on the server and set "version": "1.21.11" in the bot file.','warn');return}
    if(r.stat){log(id,'Safe mode: movement is off (the server rejected this bot\'s movement). The bot stays online. Use the Movement button to try again.','warn');return}bot.physicsEnabled=true;r.movingOk=true;afk(id);roam(id);extras(id);guardMove(id);log(id,'Moving now (roam radius '+((cfg(id)||c).roam.radius)+' blocks)')});
-  setTimeout(()=>r.ready=true,6000);
+  setTimeout(()=>r.ready=true,6000);setTimeout(()=>{if(r.bot===bot)authProbe(id,bot)},2500);setTimeout(()=>{if(r.bot===bot)skinOnce(id,bot)},jw+8000);
   r.timers.push(setInterval(()=>{if(!bot.entity)return;const me=bot.entity.position;
    for(const e of Object.values(bot.entities)){if(e===bot.entity)continue;const d=e.position.distanceTo(me);
     if(e.type==='player'&&d<(+c.discord.playerRadius||32))notify(id,'player',`👤 **${e.username}** nearby, ${d.toFixed(0)}m away at ${fp(e.position)}`,0x5865f2,120,e.username);
@@ -409,6 +415,28 @@ async function connTest(id){const c=cfg(id),r=R(id),out=m=>log(id,m,'sys');if(!c
   else out('Result: the server is reachable and its version is supported. If the bot still cannot stay, the server kicks it (whitelist / online-mode / anti-bot): the kick reason is printed in this console and explained in Logs.')
  }catch(e){out('Test failed: '+e.message)}finally{r.testing=false}}
 // invalid-movement guard: if the server keeps correcting my position, stop and turn sprint off; never sprint when hungry
+const SKF=path.join(DDIR,'skin-done.json');let SKD={};try{SKD=JSON.parse(fs.readFileSync(SKF,'utf8'))}catch{}
+function skinSend(id,bot,force){const c=cfg(id),S=(c&&c.skin)||{};if(!S.url||!bot||!bot.entity)return false;const cmd=String(S.command||'/skin url {url}').replace('{url}',S.url);bot.chat(cmd);SKD[String(c.username).toLowerCase()]=Date.now();try{fs.mkdirSync(DDIR,{recursive:true});fs.writeFileSync(SKF,JSON.stringify(SKD))}catch{}log(id,'Skin command sent: '+cmd,'ok');return true}
+function skinOnce(id,bot){const c=cfg(id),S=(c&&c.skin)||{};if(S.auto===false||!S.url||SKD[String(c.username).toLowerCase()])return;skinSend(id,bot)}
+// AuthMe without chat prompts (login / register shown only as a menu): try /login first, the reply triggers /register by itself
+function authProbe(id,bot){const r=R(id),c=cfg(id),A=(c&&c.authMe)||{};if(!c||r.bot!==bot||!A.enabled||A.probe===false||r.au.reg||r.au.log||r.dlgSeen)return;
+ r.au.log++;r.au.t=Date.now();log(id,'[auth] sending /login');bot.chat('/login '+authPass(c))}
+// 1.21.6+ dialog windows with text fields (register: password + the same password again, login: password)
+let NBTL=null;try{NBTL=require('prismarine-nbt')}catch{}
+const simp=x=>{try{return NBTL&&x&&typeof x==='object'&&x.type&&x.value!==undefined?NBTL.simplify(x):x}catch{return x}};
+function findDlg(o,d){d=d||0;if(!o||typeof o!=='object'||d>6)return null;if(o.type&&o.value!==undefined&&!Array.isArray(o))o=simp(o);if(!o||typeof o!=='object'||Array.isArray(o))return null;if(o.inputs||o.actions||o.yes||o.action||o.body||o.title)return o;for(const k of Object.keys(o)){const x=findDlg(o[k],d+1);if(x)return x}return null}
+function dialogAuth(id,bot,data,meta){const r=R(id),c=cfg(id),A=(c&&c.authMe)||{};r.dlgSeen=true;const dlg=findDlg(data);let dump='';try{dump=JSON.stringify(dlg||simp(data)).slice(0,900)}catch{}
+ log(id,'[dialog] '+meta.name+' '+dump,'sys');if(!dlg||!A.enabled||(++r.dlgN)>8)return;
+ const pw=authPass(c),vals={};for(const it of(Array.isArray(dlg.inputs)?dlg.inputs:[])){const key=String(it.key||it.id||''),lb=(plainText(it.label||'')+' '+key).toLowerCase();vals[key]=/mail/.test(lb)?(A.email||''):pw}
+ const lab=a=>plainText((a&&(a.label||a.text))||''),acts=[];if(dlg.yes)acts.push(dlg.yes);if(Array.isArray(dlg.actions))acts.push(...dlg.actions);if(dlg.action)acts.push(dlg.action);
+ const good=acts.find(a=>/regist|log ?in|sign|confirm|submit|enter|accept|\bok\b|yes|play|join|continue|send/i.test(lab(a)))||acts[0];if(!good){log(id,'[dialog] no button found','warn');return}
+ const act=good.action||good,type=String(act.type||'').replace('minecraft:','');
+ setTimeout(()=>{if(r.bot!==bot)return;try{
+  if(type==='run_command')bot.chat('/'+String(act.command||'').replace(/^\//,''));
+  else if(type==='dynamic/run_command')bot.chat('/'+String(act.template||'').replace(/\$\(([^)]+)\)/g,(_,k)=>vals[k]!=null?vals[k]:'').replace(/^\//,''));
+  else if((type==='dynamic/custom'||type==='custom')&&NBTL){const pl=Object.assign({},act.additions||act.payload||{},type==='dynamic/custom'?vals:{});bot._client.write('custom_click_action',{id:String(act.id),payload:NBTL.comp(Object.fromEntries(Object.entries(pl).map(([k,v])=>[k,typeof v==='number'?NBTL.int(v):NBTL.string(String(v))])))})}
+  else{log(id,'[dialog] button type not supported: '+type,'warn');return}
+  log(id,'[dialog] answered "'+lab(good)+'"','ok')}catch(e){log(id,'[dialog] '+e.message,'err')}},900+Math.random()*500)}
 function guardMove(id){const r=R(id),bot=r.bot;if(!bot)return;let hits=[];
  bot.on('forcedMove',()=>{const n=Date.now();hits=hits.filter(t=>n-t<6000);hits.push(n);if(hits.length>=4&&!r.rubber){r.rubber=true;r.noSprint=true;r.manualUntil=n+15000;
   try{bot.pathfinder&&bot.pathfinder.setGoal(null);['forward','back','left','right','jump','sprint','sneak'].forEach(k=>bot.setControlState(k,false))}catch{}
@@ -444,6 +472,8 @@ async function runCmd(id,line){const r=R(id),bot=r.bot,c=cfg(id),a=line.trim().s
  case'nearby':if(need()){const rd=radar(id);out(rd.ents&&rd.ents.length?rd.ents.slice(0,10).map(e=>e.n+' '+Math.round(e.d)+'m '+dirs[Math.round(((Math.atan2(e.dx,-e.dz)*180/Math.PI)+360)%360/45)%8]).join(' | '):'Nobody nearby (radar range '+rd.range+' m)')}break;
  case'inv':if(need()){const it=bot.inventory.items();out(it.length?it.slice(0,20).map(i=>i.name+' x'+i.count).join(', '):'Inventory is empty')}break;
  case'test':await connTest(id);break;
+ case'skin':if(need())out(skinSend(id,bot,true)?'Skin command sent.':'No skin URL in the config (skin.url).');break;
+ case'gm':case'gamemode':if(need()&&/^(survival|creative|spectator|adventure)$/.test(a[0]||'')){bot.chat('/gamemode '+a[0]);out('Game mode: '+a[0])}else if(on)out('Use: !gm survival|creative|spectator|adventure');break;
  case'unfreeze':setMove(id,true);out('Movement is on.');break;
  case'freeze':setMove(id,false);out('Movement is off (safe mode).');break;
  case'clean':maintenance(true);out('Cleaned. Memory in use: '+Math.round(process.memoryUsage().rss/1048576)+' MB');break;
@@ -500,6 +530,7 @@ if(u==='/api/bots'&&q.method==='GET')return json(cfgs.map(view));
   if(a==='rotate'){if(!rc.enabled||eligible().length<2)return json({error:'Switching needs at least 2 enabled bots'},400);RS.armed=true;RS.since=now-rc.stay;return json({ok:1})}
   if(a==='startall'){cfgs.forEach(c=>{const r=R(c.id);r.manual=false;r.nextTry=0});return json({ok:1})}
   if(a==='stopall'){RS.force=0;cfgs.forEach(c=>{R(c.id).manual=true;stop(c.id)});return json({ok:1})}
+  if(a==='gamemode'||a==='skin'){let i=0;for(const c of cfgs){const bt=R(c.id).bot;if(bt&&bt.entity&&isOn(c.id)){const k=i++;setTimeout(()=>{if(R(c.id).bot!==bt)return;if(a==='skin')skinSend(c.id,bt,true);else if(/^(survival|creative|spectator|adventure)$/.test(b.mode)){bt.chat('/gamemode '+b.mode);log(c.id,'> /gamemode '+b.mode,'cmd')}},k*1500)}}return json({ok:1})}
   return json({error:'bad'},400)}
  if(u==='/api/clear'&&q.method==='POST'){const b=await body(q);if(cfg(b.id)){LG(b.id).clear();return json({ok:1})}return json({error:'no bot'},404)}
  if(u==='/api/reload'&&q.method==='POST'){loadAll();return json({ok:1,bots:cfgs.length})}
@@ -509,6 +540,8 @@ if(u==='/api/bots'&&q.method==='GET')return json(cfgs.map(view));
  if(act==='start'){const r=R(id);r.manual=false;r.nextTry=0;return json({ok:1})}
  if(act==='stop'){R(id).manual=true;stop(id);return json({ok:1})}
  if(act==='restart'){restartBot(id);return json({ok:1})}
+ if(act==='gamemode'){const bt=R(id).bot,m=String(b.mode||'');if(!bt||!bt.entity)return json({error:'bot offline'},400);if(!/^(survival|creative|spectator|adventure)$/.test(m))return json({error:'bad mode'},400);bt.chat('/gamemode '+m);log(id,'> /gamemode '+m,'cmd');return json({ok:1})}
+ if(act==='skin'){const bt=R(id).bot;if(!bt||!bt.entity)return json({error:'bot offline'},400);if(!skinSend(id,bt,true))return json({error:'No skin URL in the config (skin.url)'},400);return json({ok:1})}
  if(act==='movement'){setMove(id,!!b.value);return json({ok:1})}
  if(act==='showchat'){R(id).showChat=!!b.value;return json({ok:1})}
  if(act==='chat'){const tx=String(b.text||'').trim().slice(0,256);if(!tx)return json({error:'empty'},400);
@@ -517,6 +550,7 @@ if(u==='/api/bots'&&q.method==='GET')return json(cfgs.map(view));
  const bot=R(id).bot;if(!bot||!bot.entity)return json({error:'bot offline'},400);
  if(act==='roam'){const r=R(id);r.roamPause=!b.value;if(r.roamPause)try{bot.pathfinder&&bot.pathfinder.setGoal(null)}catch{}return json({ok:1,roaming:!r.roamPause})}
  if(act==='control'){const r=R(id),mv=(KEYS.includes(b.key)&&b.value)||b.key==='turn'||b.do==='attack'||b.do==='lookat';
+  if(isSpec(bot)&&KEYS.includes(b.key)){if(b.value){const T={forward:'^ ^ ^3',back:'^ ^ ^-3',left:'^3 ^ ^',right:'^-3 ^ ^',jump:'^ ^3 ^',sneak:'^ ^-3 ^'}[b.key];if(T&&Date.now()-(r.tpAt||0)>250){r.tpAt=Date.now();bot.chat('/tp @s '+T)}}return json({ok:1})}
   if(mv&&r.stat)return json({error:'Safe mode: movement is off. Press the Movement button to turn it on.'},400);if(mv&&!r.movingOk)return json({error:'Wait a few seconds after joining'},400);
   r.manualUntil=Date.now()+30000;ctl(bot,b);return json({ok:1})}
  json({error:'bad'},400)}catch(e){json({error:e.message},500)}
